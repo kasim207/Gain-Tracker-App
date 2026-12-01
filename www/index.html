@@ -1,0 +1,1325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Goal Tracker Calendar</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-page: #f8fafc;
+      --bg-card: #ffffff;
+      --text-main: #0f172a;
+      --text-muted: #64748b;
+      --border-subtle: #e2e8f0;
+      --blue-done: #2563eb;
+      --red-missed: #dc2626;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    input, button {
+      font-family: inherit;
+    }
+
+    /* Pop overshoot animation for check and cross */
+    @keyframes markPop {
+      0% {
+        transform: scale(0.3);
+        opacity: 0.4;
+      }
+      65% {
+        transform: scale(1.35);
+        opacity: 1;
+      }
+      100% {
+        transform: scale(1);
+        opacity: 1;
+      }
+    }
+
+    /* Ghost fade & shrink out animation when clearing a day */
+    @keyframes ghostShrinkOut {
+      0% {
+        transform: scale(1);
+        opacity: 0.92;
+      }
+      100% {
+        transform: scale(0.35);
+        opacity: 0;
+      }
+    }
+
+    .animate-mark-pop {
+      animation: markPop 340ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    .animate-ghost-out {
+      animation: ghostShrinkOut 260ms ease-out forwards;
+    }
+
+    .day-cell {
+      position: relative;
+      aspect-ratio: 1 / 1;
+      transition: background-color 150ms ease, border-color 150ms ease, transform 100ms ease;
+      touch-action: manipulation;
+    }
+
+    .day-cell:active:not(:disabled) {
+      transform: scale(0.96);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.001ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.001ms !important;
+      }
+      .day-cell:active:not(:disabled) {
+        transform: none;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-start py-6 px-4 sm:py-10">
+
+  <div class="w-full max-w-md mx-auto">
+    <!-- Top Mode Bar -->
+    <div class="flex items-center justify-between mb-4">
+      <div class="flex items-center gap-2">
+        <span class="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-blue-600 text-white text-sm font-bold shadow-sm">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+          </svg>
+        </span>
+        <span class="text-sm font-semibold text-slate-700 tracking-tight">Goal Tracker</span>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button id="btnAccount" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-colors">
+          <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+          </svg>
+          <span id="btnAccountLabel">Sign in</span>
+        </button>
+
+        <div class="inline-flex rounded-lg bg-slate-200/80 p-0.5" role="group" aria-label="View mode">
+          <button id="btnModeFull" type="button" class="px-3 py-1 text-xs font-medium rounded-md transition-colors bg-white text-slate-900 shadow-sm">
+            Full
+          </button>
+          <button id="btnModeCompact" type="button" class="px-3 py-1 text-xs font-medium rounded-md transition-colors text-slate-600 hover:text-slate-900">
+            Compact
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- COMPACT VIEW -->
+    <section id="compactView" class="hidden bg-white rounded-2xl border border-slate-200 shadow-sm p-5" aria-label="Compact summary">
+      <div id="compactWithGoal" class="hidden">
+        <div class="flex items-start justify-between gap-3 mb-3">
+          <div class="min-w-0">
+            <p id="compactGoalName" class="text-base font-semibold text-slate-900 truncate"></p>
+            <p id="compactGoalCategory" class="text-xs font-medium text-blue-600 mt-0.5"></p>
+          </div>
+          <button id="btnCompactExpand" type="button" class="shrink-0 text-xs font-medium text-slate-600 hover:text-slate-900 px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 transition-colors">
+            Open calendar
+          </button>
+        </div>
+
+        <div class="flex items-center justify-between rounded-xl bg-slate-50 border border-slate-200/80 px-4 py-3">
+          <p id="compactCountsText" class="text-sm font-semibold text-slate-800">0 Done · 0 Missed</p>
+          <span id="compactTargetDays" class="text-xs font-medium text-slate-500"></span>
+        </div>
+      </div>
+
+      <div id="compactNoGoal" class="text-center py-4">
+        <div class="mx-auto mb-3 inline-flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 text-slate-500">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+          </svg>
+        </div>
+        <p class="text-sm font-semibold text-slate-900">No goal set up yet</p>
+        <p class="text-xs text-slate-500 mt-1 mb-4">Create a goal to track your done days and missed days.</p>
+        <button id="btnCompactSetup" type="button" class="inline-flex items-center justify-center px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition-colors">
+          Create your goal
+        </button>
+      </div>
+    </section>
+
+    <!-- SETUP PAGE -->
+    <main id="setupView" class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
+      <div class="mb-6">
+        <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Create your goal</h1>
+        <p class="text-sm text-slate-500 mt-1">Set a target and track every day on your calendar.</p>
+      </div>
+
+      <form id="goalForm" class="space-y-5" novalidate>
+        <div>
+          <label for="goalName" class="block text-sm font-medium text-slate-700 mb-1.5">Name of goal</label>
+          <input
+            id="goalName"
+            type="text"
+            placeholder="e.g., Read 20 pages daily"
+            class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+            required
+          />
+          <p id="goalNameError" class="hidden text-xs text-red-600 mt-1">Please enter a name for your goal.</p>
+        </div>
+
+        <div>
+          <label for="goalCategory" class="block text-sm font-medium text-slate-700 mb-1.5">Category</label>
+          <input
+            id="goalCategory"
+            type="text"
+            placeholder="Type or pick a category"
+            class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+          />
+          <div id="categorySuggestions" class="flex flex-wrap gap-2 mt-2.5" aria-label="Category suggestions">
+            <button type="button" data-category="Health" class="cat-chip px-3 py-1 rounded-full text-xs font-medium border border-slate-200 bg-slate-50 text-slate-700 hover:bg-blue-50 hover:border-blue-200 hover:text-blue-700 transition-colors">Health</button>
+            <button type="button" data-category="Study" class="cat-chip px-3 py-1 rounded-full text-xs font-medium border border-slate-200 bg-slate-50 text-slate-700 hover:bg-blue-50 hover:border-blue-200 hover:text-blue-700 transition-colors">Study</button>
+            <button type="button" data-category="Work" class="cat-chip px-3 py-1 rounded-full text-xs font-medium border border-slate-200 bg-slate-50 text-slate-700 hover:bg-blue-50 hover:border-blue-200 hover:text-blue-700 transition-colors">Work</button>
+            <button type="button" data-category="Fitness" class="cat-chip px-3 py-1 rounded-full text-xs font-medium border border-slate-200 bg-slate-50 text-slate-700 hover:bg-blue-50 hover:border-blue-200 hover:text-blue-700 transition-colors">Fitness</button>
+            <button type="button" data-category="Personal" class="cat-chip px-3 py-1 rounded-full text-xs font-medium border border-slate-200 bg-slate-50 text-slate-700 hover:bg-blue-50 hover:border-blue-200 hover:text-blue-700 transition-colors">Personal</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3.5">
+          <div>
+            <label for="goalDays" class="block text-sm font-medium text-slate-700 mb-1.5">Number of days</label>
+            <input
+              id="goalDays"
+              type="number"
+              min="1"
+              max="3650"
+              value="21"
+              class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+              required
+            />
+            <p id="goalDaysError" class="hidden text-xs text-red-600 mt-1">Enter 1 or more days.</p>
+          </div>
+
+          <div>
+            <label for="goalStartDate" class="block text-sm font-medium text-slate-700 mb-1.5">Start date</label>
+            <input
+              id="goalStartDate"
+              type="date"
+              class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+              required
+            />
+            <p id="goalStartDateError" class="hidden text-xs text-red-600 mt-1">Choose a valid start date.</p>
+          </div>
+        </div>
+
+        <div class="pt-2 space-y-2.5">
+          <button
+            id="btnCreateGoal"
+            type="submit"
+            class="w-full rounded-xl bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-semibold text-sm py-3 px-4 shadow-sm transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
+          >
+            Create goal
+          </button>
+          <button
+            id="btnCancelEdit"
+            type="button"
+            class="hidden w-full rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 font-medium text-sm py-2.5 px-4 transition-colors"
+          >
+            Back to calendar
+          </button>
+        </div>
+      </form>
+    </main>
+
+    <!-- CALENDAR VIEW -->
+    <main id="calendarView" class="hidden space-y-4">
+      <!-- Calendar Header -->
+      <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+        <div class="flex items-start justify-between gap-3">
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <h1 id="headerGoalName" class="text-xl font-bold text-slate-900 tracking-tight break-words"></h1>
+              <span id="headerGoalCategory" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-50 text-blue-700 border border-blue-100"></span>
+            </div>
+            <p id="headerGoalMeta" class="text-xs text-slate-500 mt-1.5 font-medium"></p>
+          </div>
+          <div class="shrink-0 flex items-center gap-1.5">
+            <button
+              id="btnEditGoal"
+              type="button"
+              class="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors"
+            >
+              <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+              </svg>
+              Edit
+            </button>
+            <button
+              id="btnDeleteGoal"
+              type="button"
+              aria-label="Delete goal"
+              title="Delete goal"
+              class="inline-flex items-center justify-center rounded-xl border border-red-200 bg-white hover:bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-red-600 transition-colors"
+            >
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+              </svg>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Live Stat Boxes -->
+      <section class="grid grid-cols-2 gap-2.5" aria-label="Goal statistics">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-3.5 text-center">
+          <p id="statDone" class="text-2xl font-bold text-blue-600 tabular-nums">0</p>
+          <p class="text-xs font-medium text-slate-500 mt-0.5">Done</p>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-3.5 text-center">
+          <p id="statMissed" class="text-2xl font-bold text-red-600 tabular-nums">0</p>
+          <p class="text-xs font-medium text-slate-500 mt-0.5">Missed</p>
+        </div>
+      </section>
+
+      <!-- Month Calendar Card -->
+      <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+        <div class="flex items-center justify-between mb-4">
+          <button
+            id="btnPrevMonth"
+            type="button"
+            aria-label="Previous month"
+            class="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-colors"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+            </svg>
+          </button>
+
+          <div class="flex items-center gap-2">
+            <h2 id="monthYearLabel" class="text-base font-semibold text-slate-900"></h2>
+            <button
+              id="btnJumpToday"
+              type="button"
+              class="hidden text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 hover:bg-slate-200 transition-colors"
+            >
+              Today
+            </button>
+          </div>
+
+          <button
+            id="btnNextMonth"
+            type="button"
+            aria-label="Next month"
+            class="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-colors"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+            </svg>
+          </button>
+        </div>
+
+        <!-- Weekday Headers -->
+        <div class="grid grid-cols-7 gap-1.5 mb-2 text-center">
+          <span class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Sun</span>
+          <span class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Mon</span>
+          <span class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Tue</span>
+          <span class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Wed</span>
+          <span class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Thu</span>
+          <span class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Fri</span>
+          <span class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Sat</span>
+        </div>
+
+        <!-- Calendar Days Grid -->
+        <div id="calendarGrid" class="grid grid-cols-7 gap-1.5" role="grid" aria-label="Month calendar"></div>
+
+        <!-- Gesture Legend -->
+        <div class="mt-4 pt-3.5 border-t border-slate-100 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-[11px] text-slate-500">
+          <span class="inline-flex items-center gap-1.5">
+            <span class="inline-block w-2.5 h-2.5 rounded-sm bg-blue-600"></span>
+            Single tap: Done
+          </span>
+          <span class="inline-flex items-center gap-1.5">
+            <span class="inline-block w-2.5 h-2.5 rounded-sm bg-red-600"></span>
+            Double tap: Missed
+          </span>
+          <span>Repeat gesture to clear</span>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ACCOUNT & RECOVERY MODAL -->
+  <div id="accountModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 px-4 py-6" role="dialog" aria-modal="true" aria-labelledby="accountModalTitle">
+    <div class="w-full max-w-sm bg-white rounded-2xl border border-slate-200 shadow-xl p-5 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-4">
+        <h2 id="accountModalTitle" class="text-lg font-bold text-slate-900">Account &amp; Recovery</h2>
+        <button id="btnCloseAccountModal" type="button" aria-label="Close modal" class="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Signed Out View -->
+      <div id="authSignedOutPanel">
+        <p class="text-xs text-slate-500 mb-3">Sign in or create an account to save a backup in browser storage so you can recover your goal even after deleting it.</p>
+
+        <div class="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 mb-4">
+          <button id="btnTabSignIn" type="button" class="py-1.5 text-xs font-semibold rounded-lg bg-white text-slate-900 shadow-sm">Sign in</button>
+          <button id="btnTabSignUp" type="button" class="py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900">Create account</button>
+        </div>
+
+        <form id="authForm" class="space-y-3" novalidate>
+          <div>
+            <label for="authIdentifier" class="block text-xs font-medium text-slate-700 mb-1">Email or username</label>
+            <input id="authIdentifier" type="text" autocomplete="username" placeholder="e.g., alex@example.com" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20" required />
+          </div>
+          <div>
+            <label for="authPassword" class="block text-xs font-medium text-slate-700 mb-1">Password</label>
+            <input id="authPassword" type="password" autocomplete="current-password" placeholder="Minimum 4 characters" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20" required />
+          </div>
+          <p id="authError" class="hidden text-xs text-red-600"></p>
+          <button id="btnAuthSubmit" type="submit" class="w-full rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm py-2.5 transition-colors">Sign in</button>
+        </form>
+
+        <div class="mt-4 pt-4 border-t border-slate-100">
+          <p class="text-xs font-semibold text-slate-700 mb-1.5">Restore with Recovery Code</p>
+          <p class="text-[11px] text-slate-500 mb-2">If browser storage was cleared, paste a previously saved recovery code below.</p>
+          <div class="flex gap-2">
+            <input id="importRecoveryInput" type="text" placeholder="Paste recovery code" class="flex-1 min-w-0 rounded-xl border border-slate-300 px-3 py-1.5 text-xs text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20" />
+            <button id="btnImportRecovery" type="button" class="shrink-0 rounded-xl border border-slate-200 hover:bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700">Restore</button>
+          </div>
+          <p id="importRecoveryMsg" class="hidden text-xs mt-1.5"></p>
+        </div>
+      </div>
+
+      <!-- Signed In View -->
+      <div id="authSignedInPanel" class="hidden space-y-4">
+        <div class="rounded-xl bg-slate-50 border border-slate-200/80 p-3.5">
+          <p class="text-xs text-slate-500">Signed in as</p>
+          <p id="accountUserLabel" class="text-sm font-bold text-slate-900 truncate mt-0.5"></p>
+          <p id="accountBackupStatus" class="text-[11px] text-slate-500 mt-1"></p>
+        </div>
+
+        <p id="accountActionMsg" class="hidden text-xs rounded-lg px-3 py-2"></p>
+
+        <div class="space-y-2">
+          <button id="btnRecoverBackup" type="button" class="w-full rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm py-2.5 transition-colors">
+            Recover saved data
+          </button>
+          <button id="btnCopyRecovery" type="button" class="w-full rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold text-xs py-2.5 transition-colors">
+            Copy recovery code
+          </button>
+          <button id="btnSignOut" type="button" class="w-full rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-600 font-medium text-xs py-2 transition-colors">
+            Sign out
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- DELETE CONFIRMATION MODAL -->
+  <div id="deleteConfirmModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 px-4" role="dialog" aria-modal="true" aria-labelledby="deleteModalTitle">
+    <div class="w-full max-w-xs bg-white rounded-2xl border border-slate-200 shadow-xl p-5">
+      <h2 id="deleteModalTitle" class="text-base font-bold text-slate-900">Delete current goal?</h2>
+      <p id="deleteModalDesc" class="text-xs text-slate-600 mt-1.5 leading-relaxed"></p>
+      <div class="mt-4 flex gap-2">
+        <button id="btnCancelDelete" type="button" class="flex-1 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold text-xs py-2.5 transition-colors">
+          Cancel
+        </button>
+        <button id="btnConfirmDelete" type="button" class="flex-1 rounded-xl bg-red-600 hover:bg-red-700 text-white font-semibold text-xs py-2.5 transition-colors">
+          Delete
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const STORAGE_KEY = 'goal_tracker_calendar_v1';
+      const ACCOUNTS_KEY = 'goal_tracker_accounts_v1';
+      const SESSION_KEY = 'goal_tracker_session_v1';
+      const DOUBLE_TAP_DELAY_MS = 230;
+
+      const CHECK_SVG = `
+        <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+        </svg>
+      `;
+
+      const CROSS_SVG = `
+        <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      `;
+
+      const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+      function prefersReducedMotion() {
+        return reducedMotionQuery.matches;
+      }
+
+      // Date helpers (local timezone, YYYY-MM-DD)
+      function toDateStr(date) {
+        const y = date.getFullYear();
+        const m = String(date.getMonth() + 1).padStart(2, '0');
+        const d = String(date.getDate()).padStart(2, '0');
+        return `${y}-${m}-${d}`;
+      }
+
+      function parseDateStr(str) {
+        const [y, m, d] = str.split('-').map(Number);
+        return new Date(y, m - 1, d);
+      }
+
+      function addDays(dateStr, offset) {
+        const dt = parseDateStr(dateStr);
+        dt.setDate(dt.getDate() + offset);
+        return toDateStr(dt);
+      }
+
+      function formatDisplayDate(dateStr) {
+        const dt = parseDateStr(dateStr);
+        return dt.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+      }
+
+      function getTodayStr() {
+        return toDateStr(new Date());
+      }
+
+      function getGoalBounds() {
+        if (!state.goal) return { goalStart: null, goalEnd: null };
+        const goalStart = state.goal.startDate;
+        const goalEnd = addDays(goalStart, state.goal.days - 1);
+        return { goalStart, goalEnd };
+      }
+
+      function isDateTappable(dateStr) {
+        if (!state.goal) return false;
+        const todayStr = getTodayStr();
+        if (dateStr > todayStr) return false;
+        const { goalStart, goalEnd } = getGoalBounds();
+        return Boolean(goalStart && goalEnd && dateStr >= goalStart && dateStr <= goalEnd);
+      }
+
+      // State
+      const state = {
+        goal: null, // { name, category, days, startDate }
+        marks: {},  // { 'YYYY-MM-DD': 'done' | 'missed' }
+        viewYear: new Date().getFullYear(),
+        viewMonth: new Date().getMonth(),
+        screen: 'setup', // 'setup' | 'calendar'
+        isCompact: false,
+        editing: false,
+        lastAnimated: null, // { dateStr, type }
+        currentUser: null, // normalized username/email
+        authMode: 'signin' // 'signin' | 'signup'
+      };
+
+      let pendingTapTimer = null;
+      let pendingTapDate = null;
+
+      function hashPassword(pwd) {
+        let h = 2166136261;
+        for (let i = 0; i < pwd.length; i++) {
+          h ^= pwd.charCodeAt(i);
+          h = Math.imul(h, 16777619);
+        }
+        return (h >>> 0).toString(16);
+      }
+
+      function loadAccounts() {
+        try {
+          const raw = localStorage.getItem(ACCOUNTS_KEY);
+          return raw ? JSON.parse(raw) : {};
+        } catch (_) {
+          return {};
+        }
+      }
+
+      function saveAccounts(accounts) {
+        try {
+          localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(accounts));
+        } catch (_) {
+          // Ignore storage errors
+        }
+      }
+
+      function syncBackupToAccount() {
+        if (!state.currentUser || !state.goal) return;
+        const accounts = loadAccounts();
+        const acct = accounts[state.currentUser];
+        if (!acct) return;
+        acct.backup = {
+          goal: state.goal,
+          marks: state.marks,
+          savedAt: new Date().toISOString()
+        };
+        saveAccounts(accounts);
+      }
+
+      function loadState() {
+        try {
+          const sessionUser = localStorage.getItem(SESSION_KEY);
+          if (sessionUser) {
+            const accounts = loadAccounts();
+            if (accounts[sessionUser]) {
+              state.currentUser = sessionUser;
+            }
+          }
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return;
+          const parsed = JSON.parse(raw);
+          if (parsed && parsed.goal && parsed.goal.name && parsed.goal.startDate) {
+            state.goal = parsed.goal;
+            state.marks = parsed.marks && typeof parsed.marks === 'object' ? parsed.marks : {};
+          }
+        } catch (_) {
+          // Ignore storage errors in restricted environments
+        }
+      }
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({
+            goal: state.goal,
+            marks: state.marks
+          }));
+        } catch (_) {
+          // Ignore storage errors
+        }
+        syncBackupToAccount();
+      }
+
+      // DOM elements
+      const setupView = document.getElementById('setupView');
+      const calendarView = document.getElementById('calendarView');
+      const compactView = document.getElementById('compactView');
+      const compactWithGoal = document.getElementById('compactWithGoal');
+      const compactNoGoal = document.getElementById('compactNoGoal');
+
+      const btnModeFull = document.getElementById('btnModeFull');
+      const btnModeCompact = document.getElementById('btnModeCompact');
+      const btnCompactExpand = document.getElementById('btnCompactExpand');
+      const btnCompactSetup = document.getElementById('btnCompactSetup');
+
+      const goalForm = document.getElementById('goalForm');
+      const goalNameInput = document.getElementById('goalName');
+      const goalCategoryInput = document.getElementById('goalCategory');
+      const goalDaysInput = document.getElementById('goalDays');
+      const goalStartDateInput = document.getElementById('goalStartDate');
+      const goalNameError = document.getElementById('goalNameError');
+      const goalDaysError = document.getElementById('goalDaysError');
+      const goalStartDateError = document.getElementById('goalStartDateError');
+      const btnCancelEdit = document.getElementById('btnCancelEdit');
+
+      const headerGoalName = document.getElementById('headerGoalName');
+      const headerGoalCategory = document.getElementById('headerGoalCategory');
+      const headerGoalMeta = document.getElementById('headerGoalMeta');
+      const btnEditGoal = document.getElementById('btnEditGoal');
+
+      const statDone = document.getElementById('statDone');
+      const statMissed = document.getElementById('statMissed');
+
+      const monthYearLabel = document.getElementById('monthYearLabel');
+      const btnPrevMonth = document.getElementById('btnPrevMonth');
+      const btnNextMonth = document.getElementById('btnNextMonth');
+      const btnJumpToday = document.getElementById('btnJumpToday');
+      const calendarGrid = document.getElementById('calendarGrid');
+
+      const compactGoalName = document.getElementById('compactGoalName');
+      const compactGoalCategory = document.getElementById('compactGoalCategory');
+      const compactCountsText = document.getElementById('compactCountsText');
+      const compactTargetDays = document.getElementById('compactTargetDays');
+
+      const btnAccount = document.getElementById('btnAccount');
+      const btnAccountLabel = document.getElementById('btnAccountLabel');
+      const btnDeleteGoal = document.getElementById('btnDeleteGoal');
+      const accountModal = document.getElementById('accountModal');
+      const btnCloseAccountModal = document.getElementById('btnCloseAccountModal');
+      const authSignedOutPanel = document.getElementById('authSignedOutPanel');
+      const authSignedInPanel = document.getElementById('authSignedInPanel');
+      const btnTabSignIn = document.getElementById('btnTabSignIn');
+      const btnTabSignUp = document.getElementById('btnTabSignUp');
+      const authForm = document.getElementById('authForm');
+      const authIdentifier = document.getElementById('authIdentifier');
+      const authPassword = document.getElementById('authPassword');
+      const authError = document.getElementById('authError');
+      const btnAuthSubmit = document.getElementById('btnAuthSubmit');
+      const importRecoveryInput = document.getElementById('importRecoveryInput');
+      const btnImportRecovery = document.getElementById('btnImportRecovery');
+      const importRecoveryMsg = document.getElementById('importRecoveryMsg');
+      const accountUserLabel = document.getElementById('accountUserLabel');
+      const accountBackupStatus = document.getElementById('accountBackupStatus');
+      const accountActionMsg = document.getElementById('accountActionMsg');
+      const btnRecoverBackup = document.getElementById('btnRecoverBackup');
+      const btnCopyRecovery = document.getElementById('btnCopyRecovery');
+      const btnSignOut = document.getElementById('btnSignOut');
+      const deleteConfirmModal = document.getElementById('deleteConfirmModal');
+      const deleteModalDesc = document.getElementById('deleteModalDesc');
+      const btnCancelDelete = document.getElementById('btnCancelDelete');
+      const btnConfirmDelete = document.getElementById('btnConfirmDelete');
+
+      // Metrics calculation
+      function computeStats() {
+        const { goalStart, goalEnd } = getGoalBounds();
+        const todayStr = getTodayStr();
+        let done = 0;
+        let missed = 0;
+
+        for (const [dateStr, val] of Object.entries(state.marks)) {
+          if (!goalStart || !goalEnd) continue;
+          if (dateStr < goalStart || dateStr > goalEnd || dateStr > todayStr) continue;
+          if (val === 'done') done++;
+          else if (val === 'missed') missed++;
+        }
+
+        return { done, missed };
+      }
+
+      // Render functions
+      function renderModeButtons() {
+        if (state.isCompact) {
+          btnModeCompact.className = 'px-3 py-1 text-xs font-medium rounded-md transition-colors bg-white text-slate-900 shadow-sm';
+          btnModeFull.className = 'px-3 py-1 text-xs font-medium rounded-md transition-colors text-slate-600 hover:text-slate-900';
+        } else {
+          btnModeFull.className = 'px-3 py-1 text-xs font-medium rounded-md transition-colors bg-white text-slate-900 shadow-sm';
+          btnModeCompact.className = 'px-3 py-1 text-xs font-medium rounded-md transition-colors text-slate-600 hover:text-slate-900';
+        }
+      }
+
+      function renderCompact() {
+        if (!state.goal) {
+          compactWithGoal.classList.add('hidden');
+          compactNoGoal.classList.remove('hidden');
+          return;
+        }
+        compactNoGoal.classList.add('hidden');
+        compactWithGoal.classList.remove('hidden');
+
+        const { done, missed } = computeStats();
+        compactGoalName.textContent = state.goal.name;
+        compactGoalCategory.textContent = state.goal.category || 'General';
+        compactCountsText.textContent = `${done} Done · ${missed} Missed`;
+        compactTargetDays.textContent = `${state.goal.days}d goal`;
+      }
+
+      function renderHeaderAndStats() {
+        if (!state.goal) return;
+        const endDateStr = addDays(state.goal.startDate, state.goal.days - 1);
+        headerGoalName.textContent = state.goal.name;
+        if (state.goal.category) {
+          headerGoalCategory.textContent = state.goal.category;
+          headerGoalCategory.classList.remove('hidden');
+        } else {
+          headerGoalCategory.classList.add('hidden');
+        }
+        headerGoalMeta.textContent = `${state.goal.days} days · ${formatDisplayDate(state.goal.startDate)} – ${formatDisplayDate(endDateStr)}`;
+
+        const { done, missed } = computeStats();
+        statDone.textContent = String(done);
+        statMissed.textContent = String(missed);
+      }
+
+      function renderCategoryChips() {
+        const current = goalCategoryInput.value.trim().toLowerCase();
+        document.querySelectorAll('.cat-chip').forEach((chip) => {
+          const val = chip.dataset.category.toLowerCase();
+          if (current === val) {
+            chip.className = 'cat-chip px-3 py-1 rounded-full text-xs font-medium border border-blue-600 bg-blue-600 text-white transition-colors';
+          } else {
+            chip.className = 'cat-chip px-3 py-1 rounded-full text-xs font-medium border border-slate-200 bg-slate-50 text-slate-700 hover:bg-blue-50 hover:border-blue-200 hover:text-blue-700 transition-colors';
+          }
+        });
+      }
+
+      function spawnGhost(cell, previousMark) {
+        if (prefersReducedMotion()) return;
+        const ghost = document.createElement('span');
+        ghost.className = 'absolute inset-0 flex items-center justify-center rounded-xl pointer-events-none animate-ghost-out';
+        ghost.style.backgroundColor = previousMark === 'done' ? 'var(--blue-done)' : 'var(--red-missed)';
+        ghost.innerHTML = previousMark === 'done' ? CHECK_SVG : CROSS_SVG;
+        cell.appendChild(ghost);
+        ghost.addEventListener('animationend', () => {
+          ghost.remove();
+        }, { once: true });
+      }
+
+      function renderCalendarGrid() {
+        const year = state.viewYear;
+        const month = state.viewMonth;
+        const todayStr = getTodayStr();
+        const todayDate = parseDateStr(todayStr);
+
+        const monthDate = new Date(year, month, 1);
+        monthYearLabel.textContent = monthDate.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+
+        if (year !== todayDate.getFullYear() || month !== todayDate.getMonth()) {
+          btnJumpToday.classList.remove('hidden');
+        } else {
+          btnJumpToday.classList.add('hidden');
+        }
+
+        const firstWeekday = monthDate.getDay();
+        const daysInMonth = new Date(year, month + 1, 0).getDate();
+        const goalStart = state.goal ? state.goal.startDate : null;
+        const goalEnd = state.goal ? addDays(state.goal.startDate, state.goal.days - 1) : null;
+
+        calendarGrid.innerHTML = '';
+
+        // Leading empty cells
+        for (let i = 0; i < firstWeekday; i++) {
+          const spacer = document.createElement('div');
+          spacer.setAttribute('aria-hidden', 'true');
+          calendarGrid.appendChild(spacer);
+        }
+
+        for (let day = 1; day <= daysInMonth; day++) {
+          const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+          const isFuture = dateStr > todayStr;
+          const isToday = dateStr === todayStr;
+          const mark = state.marks[dateStr] || null;
+          const inGoalRange = Boolean(goalStart && goalEnd && dateStr >= goalStart && dateStr <= goalEnd);
+          const isDisabled = isFuture || !inGoalRange;
+
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.dataset.date = dateStr;
+          btn.className = 'day-cell flex items-center justify-center rounded-xl text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/40';
+
+          if (isDisabled) {
+            btn.disabled = true;
+            btn.setAttribute('aria-disabled', 'true');
+            if (isToday) {
+              btn.classList.add('text-blue-400', 'bg-blue-50/50', 'ring-1', 'ring-blue-300', 'cursor-not-allowed');
+              btn.setAttribute('aria-label', `${formatDisplayDate(dateStr)}, today, outside goal period`);
+            } else {
+              btn.classList.add('text-slate-300', 'bg-slate-50/60', 'cursor-not-allowed');
+              btn.setAttribute('aria-label', `${formatDisplayDate(dateStr)}, ${isFuture ? 'future date' : 'outside goal period'}`);
+            }
+            btn.textContent = String(day);
+          } else if (mark === 'done') {
+            btn.classList.add('bg-blue-600', 'text-white', 'shadow-sm');
+            if (isToday) btn.classList.add('ring-2', 'ring-blue-300', 'ring-offset-1');
+            btn.setAttribute('aria-label', `${formatDisplayDate(dateStr)}, done`);
+
+            const iconWrap = document.createElement('span');
+            iconWrap.className = 'flex items-center justify-center';
+            if (state.lastAnimated && state.lastAnimated.dateStr === dateStr && state.lastAnimated.type === 'done' && !prefersReducedMotion()) {
+              iconWrap.classList.add('animate-mark-pop');
+            }
+            iconWrap.innerHTML = CHECK_SVG;
+            btn.appendChild(iconWrap);
+          } else if (mark === 'missed') {
+            btn.classList.add('bg-red-600', 'text-white', 'shadow-sm');
+            if (isToday) btn.classList.add('ring-2', 'ring-red-300', 'ring-offset-1');
+            btn.setAttribute('aria-label', `${formatDisplayDate(dateStr)}, missed`);
+
+            const iconWrap = document.createElement('span');
+            iconWrap.className = 'flex items-center justify-center';
+            if (state.lastAnimated && state.lastAnimated.dateStr === dateStr && state.lastAnimated.type === 'missed' && !prefersReducedMotion()) {
+              iconWrap.classList.add('animate-mark-pop');
+            }
+            iconWrap.innerHTML = CROSS_SVG;
+            btn.appendChild(iconWrap);
+          } else {
+            if (isToday) {
+              btn.classList.add('bg-blue-50', 'text-blue-700', 'ring-2', 'ring-blue-500');
+            } else if (inGoalRange) {
+              btn.classList.add('bg-slate-50', 'text-slate-800', 'hover:bg-slate-100', 'border', 'border-slate-200/80');
+            } else {
+              btn.classList.add('bg-white', 'text-slate-700', 'hover:bg-slate-100', 'border', 'border-slate-100');
+            }
+            btn.setAttribute('aria-label', `${formatDisplayDate(dateStr)}${isToday ? ', today' : ''}`);
+            btn.textContent = String(day);
+          }
+
+          if (!isDisabled) {
+            btn.addEventListener('click', () => handleDayTap(dateStr));
+          }
+
+          calendarGrid.appendChild(btn);
+        }
+
+        state.lastAnimated = null;
+      }
+
+      function renderAccountUI() {
+        if (state.currentUser) {
+          btnAccountLabel.textContent = state.currentUser.split('@')[0].slice(0, 14);
+          authSignedOutPanel.classList.add('hidden');
+          authSignedInPanel.classList.remove('hidden');
+          const accounts = loadAccounts();
+          const acct = accounts[state.currentUser];
+          accountUserLabel.textContent = state.currentUser;
+          if (acct && acct.backup && acct.backup.goal) {
+            const dt = new Date(acct.backup.savedAt);
+            accountBackupStatus.textContent = `Backup saved: ${acct.backup.goal.name} (${dt.toLocaleString()})`;
+            btnRecoverBackup.disabled = false;
+            btnRecoverBackup.classList.remove('opacity-50', 'cursor-not-allowed');
+          } else {
+            accountBackupStatus.textContent = 'No backup saved yet. Create or mark a goal to back up.';
+            btnRecoverBackup.disabled = true;
+            btnRecoverBackup.classList.add('opacity-50', 'cursor-not-allowed');
+          }
+        } else {
+          btnAccountLabel.textContent = 'Sign in';
+          authSignedInPanel.classList.add('hidden');
+          authSignedOutPanel.classList.remove('hidden');
+          if (state.authMode === 'signin') {
+            btnTabSignIn.className = 'py-1.5 text-xs font-semibold rounded-lg bg-white text-slate-900 shadow-sm';
+            btnTabSignUp.className = 'py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900';
+            btnAuthSubmit.textContent = 'Sign in';
+          } else {
+            btnTabSignUp.className = 'py-1.5 text-xs font-semibold rounded-lg bg-white text-slate-900 shadow-sm';
+            btnTabSignIn.className = 'py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900';
+            btnAuthSubmit.textContent = 'Create account';
+          }
+        }
+      }
+
+      function render() {
+        renderAccountUI();
+        renderModeButtons();
+        if (state.isCompact) {
+          compactView.classList.remove('hidden');
+          setupView.classList.add('hidden');
+          calendarView.classList.add('hidden');
+          renderCompact();
+          return;
+        }
+
+        compactView.classList.add('hidden');
+        if (state.screen === 'setup' || !state.goal) {
+          setupView.classList.remove('hidden');
+          calendarView.classList.add('hidden');
+          btnCancelEdit.classList.toggle('hidden', !state.editing || !state.goal);
+        } else {
+          setupView.classList.add('hidden');
+          calendarView.classList.remove('hidden');
+          renderHeaderAndStats();
+          renderCalendarGrid();
+        }
+      }
+
+      // Gesture handling: single tap = done (or clear if done), double tap = missed (or clear if missed)
+      function applyMark(dateStr, gesture) {
+        if (!isDateTappable(dateStr)) return;
+        const current = state.marks[dateStr] || null;
+        let clearedPrevious = null;
+
+        if (gesture === 'single') {
+          if (current === 'done') {
+            delete state.marks[dateStr];
+            clearedPrevious = 'done';
+          } else {
+            state.marks[dateStr] = 'done';
+            state.lastAnimated = { dateStr, type: 'done' };
+          }
+        } else if (gesture === 'double') {
+          if (current === 'missed') {
+            delete state.marks[dateStr];
+            clearedPrevious = 'missed';
+          } else {
+            state.marks[dateStr] = 'missed';
+            state.lastAnimated = { dateStr, type: 'missed' };
+          }
+        }
+
+        saveState();
+        renderHeaderAndStats();
+        renderCalendarGrid();
+        renderCompact();
+
+        if (clearedPrevious) {
+          const cell = calendarGrid.querySelector(`[data-date="${dateStr}"]`);
+          if (cell) {
+            spawnGhost(cell, clearedPrevious);
+          }
+        }
+      }
+
+      function handleDayTap(dateStr) {
+        if (!isDateTappable(dateStr)) return;
+        if (pendingTapTimer && pendingTapDate === dateStr) {
+          clearTimeout(pendingTapTimer);
+          pendingTapTimer = null;
+          pendingTapDate = null;
+          applyMark(dateStr, 'double');
+          return;
+        }
+
+        if (pendingTapTimer) {
+          clearTimeout(pendingTapTimer);
+          const prevDate = pendingTapDate;
+          pendingTapTimer = null;
+          pendingTapDate = null;
+          if (prevDate) applyMark(prevDate, 'single');
+        }
+
+        pendingTapDate = dateStr;
+        pendingTapTimer = setTimeout(() => {
+          const targetDate = pendingTapDate;
+          pendingTapTimer = null;
+          pendingTapDate = null;
+          if (targetDate) applyMark(targetDate, 'single');
+        }, DOUBLE_TAP_DELAY_MS);
+      }
+
+      // Setup form events
+      document.querySelectorAll('.cat-chip').forEach((chip) => {
+        chip.addEventListener('click', () => {
+          goalCategoryInput.value = chip.dataset.category;
+          renderCategoryChips();
+        });
+      });
+
+      goalCategoryInput.addEventListener('input', renderCategoryChips);
+
+      goalForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const name = goalNameInput.value.trim();
+        const category = goalCategoryInput.value.trim();
+        const days = parseInt(goalDaysInput.value, 10);
+        const startDate = goalStartDateInput.value;
+
+        let valid = true;
+        if (!name) {
+          goalNameError.classList.remove('hidden');
+          valid = false;
+        } else {
+          goalNameError.classList.add('hidden');
+        }
+
+        if (!Number.isFinite(days) || days < 1) {
+          goalDaysError.classList.remove('hidden');
+          valid = false;
+        } else {
+          goalDaysError.classList.add('hidden');
+        }
+
+        if (!startDate || Number.isNaN(parseDateStr(startDate).getTime())) {
+          goalStartDateError.classList.remove('hidden');
+          valid = false;
+        } else {
+          goalStartDateError.classList.add('hidden');
+        }
+
+        if (!valid) return;
+
+        state.goal = { name, category, days, startDate };
+        const startObj = parseDateStr(startDate);
+        state.viewYear = startObj.getFullYear();
+        state.viewMonth = startObj.getMonth();
+        state.screen = 'calendar';
+        state.editing = false;
+        state.isCompact = false;
+        saveState();
+        render();
+      });
+
+      btnCancelEdit.addEventListener('click', () => {
+        state.editing = false;
+        state.screen = 'calendar';
+        render();
+      });
+
+      btnEditGoal.addEventListener('click', () => {
+        if (!state.goal) return;
+        state.editing = true;
+        state.screen = 'setup';
+        goalNameInput.value = state.goal.name;
+        goalCategoryInput.value = state.goal.category || '';
+        goalDaysInput.value = String(state.goal.days);
+        goalStartDateInput.value = state.goal.startDate;
+        renderCategoryChips();
+        render();
+      });
+
+      // Month navigation
+      btnPrevMonth.addEventListener('click', () => {
+        if (state.viewMonth === 0) {
+          state.viewMonth = 11;
+          state.viewYear -= 1;
+        } else {
+          state.viewMonth -= 1;
+        }
+        renderCalendarGrid();
+      });
+
+      btnNextMonth.addEventListener('click', () => {
+        if (state.viewMonth === 11) {
+          state.viewMonth = 0;
+          state.viewYear += 1;
+        } else {
+          state.viewMonth += 1;
+        }
+        renderCalendarGrid();
+      });
+
+      btnJumpToday.addEventListener('click', () => {
+        const now = new Date();
+        state.viewYear = now.getFullYear();
+        state.viewMonth = now.getMonth();
+        renderCalendarGrid();
+      });
+
+      // Compact mode toggles
+      btnModeFull.addEventListener('click', () => {
+        state.isCompact = false;
+        render();
+      });
+
+      btnModeCompact.addEventListener('click', () => {
+        state.isCompact = true;
+        render();
+      });
+
+      btnCompactExpand.addEventListener('click', () => {
+        state.isCompact = false;
+        state.screen = state.goal ? 'calendar' : 'setup';
+        render();
+      });
+
+      btnCompactSetup.addEventListener('click', () => {
+        state.isCompact = false;
+        state.screen = 'setup';
+        render();
+      });
+
+      // Account & recovery handlers
+      function showAccountMessage(msg, isError) {
+        accountActionMsg.textContent = msg;
+        accountActionMsg.className = isError
+          ? 'text-xs rounded-lg px-3 py-2 bg-red-50 text-red-700 border border-red-200'
+          : 'text-xs rounded-lg px-3 py-2 bg-emerald-50 text-emerald-700 border border-emerald-200';
+        accountActionMsg.classList.remove('hidden');
+      }
+
+      function restoreBackupObject(backup) {
+        if (!backup || !backup.goal || !backup.goal.name || !backup.goal.startDate) return false;
+        state.goal = backup.goal;
+        state.marks = backup.marks && typeof backup.marks === 'object' ? backup.marks : {};
+        const startObj = parseDateStr(state.goal.startDate);
+        state.viewYear = startObj.getFullYear();
+        state.viewMonth = startObj.getMonth();
+        state.screen = 'calendar';
+        state.isCompact = false;
+        state.editing = false;
+        goalNameInput.value = state.goal.name;
+        goalCategoryInput.value = state.goal.category || '';
+        goalDaysInput.value = String(state.goal.days);
+        goalStartDateInput.value = state.goal.startDate;
+        renderCategoryChips();
+        saveState();
+        render();
+        return true;
+      }
+
+      btnAccount.addEventListener('click', () => {
+        authError.classList.add('hidden');
+        accountActionMsg.classList.add('hidden');
+        importRecoveryMsg.classList.add('hidden');
+        renderAccountUI();
+        accountModal.classList.remove('hidden');
+      });
+
+      btnCloseAccountModal.addEventListener('click', () => {
+        accountModal.classList.add('hidden');
+      });
+
+      accountModal.addEventListener('click', (e) => {
+        if (e.target === accountModal) accountModal.classList.add('hidden');
+      });
+
+      btnTabSignIn.addEventListener('click', () => {
+        state.authMode = 'signin';
+        authError.classList.add('hidden');
+        renderAccountUI();
+      });
+
+      btnTabSignUp.addEventListener('click', () => {
+        state.authMode = 'signup';
+        authError.classList.add('hidden');
+        renderAccountUI();
+      });
+
+      authForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const identifier = authIdentifier.value.trim().toLowerCase();
+        const password = authPassword.value;
+        if (!identifier || password.length < 4) {
+          authError.textContent = 'Enter an email/username and a password (min 4 characters).';
+          authError.classList.remove('hidden');
+          return;
+        }
+
+        const accounts = loadAccounts();
+        const pwdHash = hashPassword(password);
+
+        if (state.authMode === 'signup') {
+          if (accounts[identifier]) {
+            authError.textContent = 'An account with this email/username already exists. Try signing in.';
+            authError.classList.remove('hidden');
+            return;
+          }
+          accounts[identifier] = {
+            passwordHash: pwdHash,
+            backup: state.goal ? { goal: state.goal, marks: state.marks, savedAt: new Date().toISOString() } : null
+          };
+          saveAccounts(accounts);
+          state.currentUser = identifier;
+          try { localStorage.setItem(SESSION_KEY, identifier); } catch (_) {}
+          authPassword.value = '';
+          authError.classList.add('hidden');
+          renderAccountUI();
+          showAccountMessage('Account created and current data backed up.', false);
+          return;
+        }
+
+        // Sign in
+        const acct = accounts[identifier];
+        if (!acct || acct.passwordHash !== pwdHash) {
+          authError.textContent = 'Invalid email/username or password.';
+          authError.classList.remove('hidden');
+          return;
+        }
+
+        state.currentUser = identifier;
+        try { localStorage.setItem(SESSION_KEY, identifier); } catch (_) {}
+        authPassword.value = '';
+        authError.classList.add('hidden');
+
+        if (!state.goal && acct.backup && acct.backup.goal) {
+          restoreBackupObject(acct.backup);
+          accountModal.classList.add('hidden');
+        } else {
+          if (state.goal) syncBackupToAccount();
+          renderAccountUI();
+          showAccountMessage('Signed in successfully.', false);
+        }
+      });
+
+      btnRecoverBackup.addEventListener('click', () => {
+        if (!state.currentUser) return;
+        const accounts = loadAccounts();
+        const acct = accounts[state.currentUser];
+        if (acct && acct.backup && restoreBackupObject(acct.backup)) {
+          showAccountMessage('Saved goal data recovered.', false);
+          setTimeout(() => accountModal.classList.add('hidden'), 600);
+        } else {
+          showAccountMessage('No saved backup found for this account.', true);
+        }
+      });
+
+      btnCopyRecovery.addEventListener('click', () => {
+        const payload = state.goal
+          ? { goal: state.goal, marks: state.marks }
+          : (state.currentUser && loadAccounts()[state.currentUser]?.backup);
+        if (!payload || !payload.goal) {
+          showAccountMessage('No goal data available to export.', true);
+          return;
+        }
+        const code = btoa(unescape(encodeURIComponent(JSON.stringify(payload))));
+        const finishCopy = () => showAccountMessage('Recovery code copied to clipboard.', false);
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(code).then(finishCopy).catch(() => {
+            const ta = document.createElement('textarea');
+            ta.value = code;
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            ta.remove();
+            finishCopy();
+          });
+        } else {
+          const ta = document.createElement('textarea');
+          ta.value = code;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          ta.remove();
+          finishCopy();
+        }
+      });
+
+      btnImportRecovery.addEventListener('click', () => {
+        const code = importRecoveryInput.value.trim();
+        if (!code) return;
+        try {
+          const decoded = JSON.parse(decodeURIComponent(escape(atob(code))));
+          if (restoreBackupObject(decoded)) {
+            importRecoveryInput.value = '';
+            importRecoveryMsg.textContent = 'Data restored!';
+            importRecoveryMsg.className = 'text-xs mt-1.5 text-emerald-600';
+            importRecoveryMsg.classList.remove('hidden');
+            setTimeout(() => accountModal.classList.add('hidden'), 600);
+          } else {
+            throw new Error('Invalid');
+          }
+        } catch (_) {
+          importRecoveryMsg.textContent = 'Invalid recovery code.';
+          importRecoveryMsg.className = 'text-xs mt-1.5 text-red-600';
+          importRecoveryMsg.classList.remove('hidden');
+        }
+      });
+
+      btnSignOut.addEventListener('click', () => {
+        state.currentUser = null;
+        try { localStorage.removeItem(SESSION_KEY); } catch (_) {}
+        accountActionMsg.classList.add('hidden');
+        renderAccountUI();
+      });
+
+      // Delete active goal flow (with in-page modal)
+      btnDeleteGoal.addEventListener('click', () => {
+        deleteModalDesc.textContent = state.currentUser
+          ? 'This will clear your active goal and calendar from the screen. Your account backup stays saved so you can recover it anytime from Sign in / Account.'
+          : 'This will clear your active goal and calendar. Sign in first if you want to back it up for recovery.';
+        deleteConfirmModal.classList.remove('hidden');
+      });
+
+      btnCancelDelete.addEventListener('click', () => {
+        deleteConfirmModal.classList.add('hidden');
+      });
+
+      deleteConfirmModal.addEventListener('click', (e) => {
+        if (e.target === deleteConfirmModal) deleteConfirmModal.classList.add('hidden');
+      });
+
+      btnConfirmDelete.addEventListener('click', () => {
+        state.goal = null;
+        state.marks = {};
+        state.screen = 'setup';
+        state.editing = false;
+        goalNameInput.value = '';
+        goalCategoryInput.value = '';
+        goalDaysInput.value = '21';
+        goalStartDateInput.value = getTodayStr();
+        renderCategoryChips();
+        try { localStorage.removeItem(STORAGE_KEY); } catch (_) {}
+        deleteConfirmModal.classList.add('hidden');
+        render();
+      });
+
+      // Initialize: always open Setup page first per spec
+      loadState();
+      goalStartDateInput.value = state.goal ? state.goal.startDate : getTodayStr();
+      if (state.goal) {
+        goalNameInput.value = state.goal.name;
+        goalCategoryInput.value = state.goal.category || '';
+        goalDaysInput.value = String(state.goal.days);
+      }
+      renderCategoryChips();
+      render();
+    })();
+  </script>
+</body>
+</html>
