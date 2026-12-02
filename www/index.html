@@ -8,6 +8,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <!-- Firebase SDK (Auth + Firestore) for Cloud Backup & Restore -->
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
   <style>
     :root {
       --bg-page: #f8fafc;
@@ -31,7 +35,6 @@
       font-family: inherit;
     }
 
-    /* Pop overshoot animation for check and cross */
     @keyframes markPop {
       0% {
         transform: scale(0.3);
@@ -47,7 +50,6 @@
       }
     }
 
-    /* Ghost fade & shrink out animation when clearing a day */
     @keyframes ghostShrinkOut {
       0% {
         transform: scale(1);
@@ -93,7 +95,7 @@
 <body class="min-h-screen flex flex-col items-center justify-start py-6 px-4 sm:py-10">
 
   <div class="w-full max-w-md mx-auto">
-    <!-- Top Mode Bar -->
+    <!-- Top Bar -->
     <div class="flex items-center justify-between mb-4">
       <div class="flex items-center gap-2">
         <span class="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-blue-600 text-white text-sm font-bold shadow-sm">
@@ -104,12 +106,10 @@
         <span class="text-sm font-semibold text-slate-700 tracking-tight">Goal Tracker</span>
       </div>
 
-      <div class="flex items-center gap-2">
+      <div id="topControls" class="hidden flex items-center gap-2">
         <button id="btnAccount" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-colors">
-          <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-          </svg>
-          <span id="btnAccountLabel">Sign in</span>
+          <span id="syncDot" class="inline-block w-2 h-2 rounded-full bg-emerald-500" aria-hidden="true"></span>
+          <span id="btnAccountLabel" class="max-w-[90px] truncate">Account</span>
         </button>
 
         <div class="inline-flex rounded-lg bg-slate-200/80 p-0.5" role="group" aria-label="View mode">
@@ -122,6 +122,63 @@
         </div>
       </div>
     </div>
+
+    <!-- AUTH VIEW (First Screen: Login / Sign Up) -->
+    <main id="authView" class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
+      <div class="mb-5">
+        <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Welcome to Goal Tracker</h1>
+        <p class="text-sm text-slate-500 mt-1">Sign in or create an account to save your progress and restore it anytime.</p>
+      </div>
+
+      <div class="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 mb-5">
+        <button id="btnAuthTabLogin" type="button" class="py-2 text-xs font-semibold rounded-lg bg-white text-slate-900 shadow-sm transition-colors">
+          Log in
+        </button>
+        <button id="btnAuthTabSignUp" type="button" class="py-2 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition-colors">
+          Sign up
+        </button>
+      </div>
+
+      <form id="authMainForm" class="space-y-4" novalidate>
+        <div>
+          <label for="authEmailInput" class="block text-sm font-medium text-slate-700 mb-1.5">Email</label>
+          <input
+            id="authEmailInput"
+            type="email"
+            autocomplete="email"
+            placeholder="you@example.com"
+            class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+            required
+          />
+        </div>
+
+        <div>
+          <label for="authPasswordInput" class="block text-sm font-medium text-slate-700 mb-1.5">Password</label>
+          <input
+            id="authPasswordInput"
+            type="password"
+            autocomplete="current-password"
+            placeholder="Minimum 6 characters"
+            class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+            required
+          />
+        </div>
+
+        <p id="authMainError" class="hidden text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2"></p>
+
+        <button
+          id="btnAuthMainSubmit"
+          type="submit"
+          class="w-full rounded-xl bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-semibold text-sm py-3 px-4 shadow-sm transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
+        >
+          Log in
+        </button>
+      </form>
+
+      <div id="firebaseModeNotice" class="mt-4 pt-3.5 border-t border-slate-100 text-[11px] text-slate-500 flex items-center justify-between gap-2">
+        <span id="firebaseModeText">Cloud Sync: Firebase Auth + Firestore active</span>
+      </div>
+    </main>
 
     <!-- COMPACT VIEW -->
     <section id="compactView" class="hidden bg-white rounded-2xl border border-slate-200 shadow-sm p-5" aria-label="Compact summary">
@@ -157,10 +214,10 @@
     </section>
 
     <!-- SETUP PAGE -->
-    <main id="setupView" class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
+    <main id="setupView" class="hidden bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
       <div class="mb-6">
         <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Create your goal</h1>
-        <p class="text-sm text-slate-500 mt-1">Set a target and track every day on your calendar.</p>
+        <p class="text-sm text-slate-500 mt-1">Set a target and track every day on your vertical calendar.</p>
       </div>
 
       <form id="goalForm" class="space-y-5" novalidate>
@@ -213,7 +270,7 @@
             <input
               id="goalStartDate"
               type="date"
-              class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+              class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
               required
             />
             <p id="goalStartDateError" class="hidden text-xs text-red-600 mt-1">Choose a valid start date.</p>
@@ -239,7 +296,7 @@
       </form>
     </main>
 
-    <!-- CALENDAR VIEW -->
+    <!-- VERTICAL CALENDAR VIEW -->
     <main id="calendarView" class="hidden space-y-4">
       <!-- Calendar Header -->
       <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
@@ -289,56 +346,24 @@
         </div>
       </section>
 
-      <!-- Month Calendar Card -->
+      <!-- Vertical Calendar Card (Only Start Date to End Date) -->
       <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
         <div class="flex items-center justify-between mb-4">
-          <button
-            id="btnPrevMonth"
-            type="button"
-            aria-label="Previous month"
-            class="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-colors"
-          >
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
-            </svg>
-          </button>
-
-          <div class="flex items-center gap-2">
-            <h2 id="monthYearLabel" class="text-base font-semibold text-slate-900"></h2>
-            <button
-              id="btnJumpToday"
-              type="button"
-              class="hidden text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 hover:bg-slate-200 transition-colors"
-            >
-              Today
-            </button>
+          <div>
+            <h2 class="text-base font-semibold text-slate-900">Your Goal Schedule</h2>
+            <p id="verticalRangeSubtitle" class="text-[11px] text-slate-500 mt-0.5"></p>
           </div>
-
           <button
-            id="btnNextMonth"
+            id="btnScrollToday"
             type="button"
-            aria-label="Next month"
-            class="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-colors"
+            class="hidden text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 transition-colors"
           >
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
-            </svg>
+            Jump to today
           </button>
         </div>
 
-        <!-- Weekday Headers -->
-        <div class="grid grid-cols-7 gap-1.5 mb-2 text-center">
-          <span class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Sun</span>
-          <span class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Mon</span>
-          <span class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Tue</span>
-          <span class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Wed</span>
-          <span class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Thu</span>
-          <span class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Fri</span>
-          <span class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Sat</span>
-        </div>
-
-        <!-- Calendar Days Grid -->
-        <div id="calendarGrid" class="grid grid-cols-7 gap-1.5" role="grid" aria-label="Month calendar"></div>
+        <!-- Vertical Month-by-Month Grid Container -->
+        <div id="verticalCalendarContainer" class="space-y-5 max-h-[60vh] overflow-y-auto pr-1" role="region" aria-label="Vertical goal calendar"></div>
 
         <!-- Gesture Legend -->
         <div class="mt-4 pt-3.5 border-t border-slate-100 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-[11px] text-slate-500">
@@ -356,11 +381,11 @@
     </main>
   </div>
 
-  <!-- ACCOUNT & RECOVERY MODAL -->
+  <!-- ACCOUNT & CLOUD SYNC MODAL -->
   <div id="accountModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 px-4 py-6" role="dialog" aria-modal="true" aria-labelledby="accountModalTitle">
     <div class="w-full max-w-sm bg-white rounded-2xl border border-slate-200 shadow-xl p-5 max-h-[90vh] overflow-y-auto">
       <div class="flex items-center justify-between mb-4">
-        <h2 id="accountModalTitle" class="text-lg font-bold text-slate-900">Account &amp; Recovery</h2>
+        <h2 id="accountModalTitle" class="text-lg font-bold text-slate-900">Account &amp; Cloud Sync</h2>
         <button id="btnCloseAccountModal" type="button" aria-label="Close modal" class="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700">
           <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
@@ -368,57 +393,23 @@
         </button>
       </div>
 
-      <!-- Signed Out View -->
-      <div id="authSignedOutPanel">
-        <p class="text-xs text-slate-500 mb-3">Sign in or create an account to save a backup in browser storage so you can recover your goal even after deleting it.</p>
-
-        <div class="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 mb-4">
-          <button id="btnTabSignIn" type="button" class="py-1.5 text-xs font-semibold rounded-lg bg-white text-slate-900 shadow-sm">Sign in</button>
-          <button id="btnTabSignUp" type="button" class="py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900">Create account</button>
-        </div>
-
-        <form id="authForm" class="space-y-3" novalidate>
-          <div>
-            <label for="authIdentifier" class="block text-xs font-medium text-slate-700 mb-1">Email or username</label>
-            <input id="authIdentifier" type="text" autocomplete="username" placeholder="e.g., alex@example.com" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20" required />
-          </div>
-          <div>
-            <label for="authPassword" class="block text-xs font-medium text-slate-700 mb-1">Password</label>
-            <input id="authPassword" type="password" autocomplete="current-password" placeholder="Minimum 4 characters" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20" required />
-          </div>
-          <p id="authError" class="hidden text-xs text-red-600"></p>
-          <button id="btnAuthSubmit" type="submit" class="w-full rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm py-2.5 transition-colors">Sign in</button>
-        </form>
-
-        <div class="mt-4 pt-4 border-t border-slate-100">
-          <p class="text-xs font-semibold text-slate-700 mb-1.5">Restore with Recovery Code</p>
-          <p class="text-[11px] text-slate-500 mb-2">If browser storage was cleared, paste a previously saved recovery code below.</p>
-          <div class="flex gap-2">
-            <input id="importRecoveryInput" type="text" placeholder="Paste recovery code" class="flex-1 min-w-0 rounded-xl border border-slate-300 px-3 py-1.5 text-xs text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20" />
-            <button id="btnImportRecovery" type="button" class="shrink-0 rounded-xl border border-slate-200 hover:bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700">Restore</button>
-          </div>
-          <p id="importRecoveryMsg" class="hidden text-xs mt-1.5"></p>
-        </div>
-      </div>
-
-      <!-- Signed In View -->
-      <div id="authSignedInPanel" class="hidden space-y-4">
+      <div class="space-y-4">
         <div class="rounded-xl bg-slate-50 border border-slate-200/80 p-3.5">
           <p class="text-xs text-slate-500">Signed in as</p>
           <p id="accountUserLabel" class="text-sm font-bold text-slate-900 truncate mt-0.5"></p>
-          <p id="accountBackupStatus" class="text-[11px] text-slate-500 mt-1"></p>
+          <p id="accountSyncStatus" class="text-[11px] text-slate-500 mt-1"></p>
         </div>
 
         <p id="accountActionMsg" class="hidden text-xs rounded-lg px-3 py-2"></p>
 
         <div class="space-y-2">
-          <button id="btnRecoverBackup" type="button" class="w-full rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm py-2.5 transition-colors">
-            Recover saved data
+          <button id="btnSyncNow" type="button" class="w-full rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm py-2.5 transition-colors">
+            Sync &amp; Restore from Cloud
           </button>
           <button id="btnCopyRecovery" type="button" class="w-full rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold text-xs py-2.5 transition-colors">
-            Copy recovery code
+            Copy backup code
           </button>
-          <button id="btnSignOut" type="button" class="w-full rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-600 font-medium text-xs py-2 transition-colors">
+          <button id="btnSignOut" type="button" class="w-full rounded-xl border border-red-200 hover:bg-red-50 text-red-600 font-semibold text-xs py-2.5 transition-colors">
             Sign out
           </button>
         </div>
@@ -444,9 +435,22 @@
 
   <script>
     (() => {
-      const STORAGE_KEY = 'goal_tracker_calendar_v1';
-      const ACCOUNTS_KEY = 'goal_tracker_accounts_v1';
-      const SESSION_KEY = 'goal_tracker_session_v1';
+      // =========================================================================
+      // FIREBASE CONFIGURATION (Gain Tracker - Configured)
+      // =========================================================================
+      const FIREBASE_CONFIG = {
+        apiKey: "AIzaSyAbCf2TbGO7RDWqVdXoTMnkSsrgu0ZezMg",
+        authDomain: "gain-tracker-5475c.firebaseapp.com",
+        projectId: "gain-tracker-5475c",
+        storageBucket: "gain-tracker-5475c.firebasestorage.app",
+        messagingSenderId: "297930362181",
+        appId: "1:297930362181:web:cc7b2b852cd7d3977e422c",
+        measurementId: "G-F7ET743XDC"
+      };
+
+      const STORAGE_PREFIX = 'goal_tracker_v2_data_';
+      const LOCAL_ACCOUNTS_KEY = 'goal_tracker_v2_accounts';
+      const LOCAL_SESSION_KEY = 'goal_tracker_v2_session';
       const DOUBLE_TAP_DELAY_MS = 230;
 
       const CHECK_SVG = `
@@ -464,6 +468,36 @@
       const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
       function prefersReducedMotion() {
         return reducedMotionQuery.matches;
+      }
+
+      // Firebase initialization
+      let fbAuth = null;
+      let fbDb = null;
+      const hasFirebaseConfig = Boolean(
+        FIREBASE_CONFIG &&
+        FIREBASE_CONFIG.apiKey &&
+        !FIREBASE_CONFIG.apiKey.startsWith('YOUR_') &&
+        FIREBASE_CONFIG.projectId &&
+        !FIREBASE_CONFIG.projectId.startsWith('YOUR_') &&
+        typeof firebase !== 'undefined'
+      );
+
+      if (hasFirebaseConfig) {
+        try {
+          if (!firebase.apps.length) {
+            firebase.initializeApp(FIREBASE_CONFIG);
+          }
+          fbAuth = firebase.auth();
+          fbDb = firebase.firestore();
+        } catch (err) {
+          console.warn('Firebase init failed, using local storage mode:', err);
+          fbAuth = null;
+          fbDb = null;
+        }
+      }
+
+      function isCloudActive() {
+        return Boolean(fbAuth && fbDb);
       }
 
       // Date helpers (local timezone, YYYY-MM-DD)
@@ -494,6 +528,22 @@
         return toDateStr(new Date());
       }
 
+      // App State
+      const state = {
+        user: null, // { uid, email }
+        authMode: 'login', // 'login' | 'signup'
+        goal: null, // { name, category, days, startDate }
+        marks: {},  // { 'YYYY-MM-DD': 'done' | 'missed' }
+        screen: 'auth', // 'auth' | 'setup' | 'calendar'
+        isCompact: false,
+        editing: false,
+        lastAnimated: null, // { dateStr, type }
+        lastCloudSync: null
+      };
+
+      let pendingTapTimer = null;
+      let pendingTapDate = null;
+
       function getGoalBounds() {
         if (!state.goal) return { goalStart: null, goalEnd: null };
         const goalStart = state.goal.startDate;
@@ -509,23 +559,41 @@
         return Boolean(goalStart && goalEnd && dateStr >= goalStart && dateStr <= goalEnd);
       }
 
-      // State
-      const state = {
-        goal: null, // { name, category, days, startDate }
-        marks: {},  // { 'YYYY-MM-DD': 'done' | 'missed' }
-        viewYear: new Date().getFullYear(),
-        viewMonth: new Date().getMonth(),
-        screen: 'setup', // 'setup' | 'calendar'
-        isCompact: false,
-        editing: false,
-        lastAnimated: null, // { dateStr, type }
-        currentUser: null, // normalized username/email
-        authMode: 'signin' // 'signin' | 'signup'
-      };
+      // Local Storage Persistence (per user)
+      function userStorageKey(uid) {
+        return `${STORAGE_PREFIX}${uid}`;
+      }
 
-      let pendingTapTimer = null;
-      let pendingTapDate = null;
+      function loadUserLocalData(uid) {
+        try {
+          const raw = localStorage.getItem(userStorageKey(uid));
+          if (!raw) return null;
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') {
+            return {
+              goal: parsed.goal && parsed.goal.name && parsed.goal.startDate ? parsed.goal : null,
+              marks: parsed.marks && typeof parsed.marks === 'object' ? parsed.marks : {},
+              isCompact: Boolean(parsed.isCompact),
+              updatedAt: parsed.updatedAt || null
+            };
+          }
+        } catch (_) {}
+        return null;
+      }
 
+      function saveUserLocalData() {
+        if (!state.user) return;
+        try {
+          localStorage.setItem(userStorageKey(state.user.uid), JSON.stringify({
+            goal: state.goal,
+            marks: state.marks,
+            isCompact: state.isCompact,
+            updatedAt: new Date().toISOString()
+          }));
+        } catch (_) {}
+      }
+
+      // Local fallback accounts (used when Firebase config is not pasted yet)
       function hashPassword(pwd) {
         let h = 2166136261;
         for (let i = 0; i < pwd.length; i++) {
@@ -535,76 +603,82 @@
         return (h >>> 0).toString(16);
       }
 
-      function loadAccounts() {
+      function loadLocalAccounts() {
         try {
-          const raw = localStorage.getItem(ACCOUNTS_KEY);
+          const raw = localStorage.getItem(LOCAL_ACCOUNTS_KEY);
           return raw ? JSON.parse(raw) : {};
         } catch (_) {
           return {};
         }
       }
 
-      function saveAccounts(accounts) {
+      function saveLocalAccounts(accounts) {
         try {
-          localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(accounts));
-        } catch (_) {
-          // Ignore storage errors
-        }
+          localStorage.setItem(LOCAL_ACCOUNTS_KEY, JSON.stringify(accounts));
+        } catch (_) {}
       }
 
-      function syncBackupToAccount() {
-        if (!state.currentUser || !state.goal) return;
-        const accounts = loadAccounts();
-        const acct = accounts[state.currentUser];
-        if (!acct) return;
-        acct.backup = {
-          goal: state.goal,
-          marks: state.marks,
-          savedAt: new Date().toISOString()
-        };
-        saveAccounts(accounts);
-      }
-
-      function loadState() {
+      // Cloud Sync (Firestore)
+      async function saveToCloud() {
+        if (!isCloudActive() || !state.user) return;
         try {
-          const sessionUser = localStorage.getItem(SESSION_KEY);
-          if (sessionUser) {
-            const accounts = loadAccounts();
-            if (accounts[sessionUser]) {
-              state.currentUser = sessionUser;
-            }
-          }
-          const raw = localStorage.getItem(STORAGE_KEY);
-          if (!raw) return;
-          const parsed = JSON.parse(raw);
-          if (parsed && parsed.goal && parsed.goal.name && parsed.goal.startDate) {
-            state.goal = parsed.goal;
-            state.marks = parsed.marks && typeof parsed.marks === 'object' ? parsed.marks : {};
-          }
-        } catch (_) {
-          // Ignore storage errors in restricted environments
-        }
-      }
-
-      function saveState() {
-        try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          await fbDb.collection('users').doc(state.user.uid).set({
+            email: state.user.email,
             goal: state.goal,
-            marks: state.marks
-          }));
-        } catch (_) {
-          // Ignore storage errors
+            marks: state.marks,
+            updatedAt: new Date().toISOString()
+          }, { merge: true });
+          state.lastCloudSync = new Date().toLocaleTimeString();
+        } catch (err) {
+          console.warn('Cloud save failed:', err);
         }
-        syncBackupToAccount();
+      }
+
+      async function loadFromCloud(uid) {
+        if (!isCloudActive() || !uid) return null;
+        try {
+          const docSnap = await fbDb.collection('users').doc(uid).get();
+          if (docSnap.exists) {
+            const data = docSnap.data();
+            state.lastCloudSync = new Date().toLocaleTimeString();
+            return {
+              goal: data.goal && data.goal.name && data.goal.startDate ? data.goal : null,
+              marks: data.marks && typeof data.marks === 'object' ? data.marks : {},
+              updatedAt: data.updatedAt || null
+            };
+          }
+        } catch (err) {
+          console.warn('Cloud restore failed:', err);
+        }
+        return null;
+      }
+
+      function persistAll() {
+        saveUserLocalData();
+        saveToCloud();
       }
 
       // DOM elements
+      const topControls = document.getElementById('topControls');
+      const authView = document.getElementById('authView');
       const setupView = document.getElementById('setupView');
       const calendarView = document.getElementById('calendarView');
       const compactView = document.getElementById('compactView');
       const compactWithGoal = document.getElementById('compactWithGoal');
       const compactNoGoal = document.getElementById('compactNoGoal');
 
+      const btnAuthTabLogin = document.getElementById('btnAuthTabLogin');
+      const btnAuthTabSignUp = document.getElementById('btnAuthTabSignUp');
+      const authMainForm = document.getElementById('authMainForm');
+      const authEmailInput = document.getElementById('authEmailInput');
+      const authPasswordInput = document.getElementById('authPasswordInput');
+      const authMainError = document.getElementById('authMainError');
+      const btnAuthMainSubmit = document.getElementById('btnAuthMainSubmit');
+      const firebaseModeText = document.getElementById('firebaseModeText');
+
+      const btnAccount = document.getElementById('btnAccount');
+      const btnAccountLabel = document.getElementById('btnAccountLabel');
+      const syncDot = document.getElementById('syncDot');
       const btnModeFull = document.getElementById('btnModeFull');
       const btnModeCompact = document.getElementById('btnModeCompact');
       const btnCompactExpand = document.getElementById('btnCompactExpand');
@@ -624,44 +698,29 @@
       const headerGoalCategory = document.getElementById('headerGoalCategory');
       const headerGoalMeta = document.getElementById('headerGoalMeta');
       const btnEditGoal = document.getElementById('btnEditGoal');
+      const btnDeleteGoal = document.getElementById('btnDeleteGoal');
 
       const statDone = document.getElementById('statDone');
       const statMissed = document.getElementById('statMissed');
 
-      const monthYearLabel = document.getElementById('monthYearLabel');
-      const btnPrevMonth = document.getElementById('btnPrevMonth');
-      const btnNextMonth = document.getElementById('btnNextMonth');
-      const btnJumpToday = document.getElementById('btnJumpToday');
-      const calendarGrid = document.getElementById('calendarGrid');
+      const verticalRangeSubtitle = document.getElementById('verticalRangeSubtitle');
+      const btnScrollToday = document.getElementById('btnScrollToday');
+      const verticalCalendarContainer = document.getElementById('verticalCalendarContainer');
 
       const compactGoalName = document.getElementById('compactGoalName');
       const compactGoalCategory = document.getElementById('compactGoalCategory');
       const compactCountsText = document.getElementById('compactCountsText');
       const compactTargetDays = document.getElementById('compactTargetDays');
 
-      const btnAccount = document.getElementById('btnAccount');
-      const btnAccountLabel = document.getElementById('btnAccountLabel');
-      const btnDeleteGoal = document.getElementById('btnDeleteGoal');
       const accountModal = document.getElementById('accountModal');
       const btnCloseAccountModal = document.getElementById('btnCloseAccountModal');
-      const authSignedOutPanel = document.getElementById('authSignedOutPanel');
-      const authSignedInPanel = document.getElementById('authSignedInPanel');
-      const btnTabSignIn = document.getElementById('btnTabSignIn');
-      const btnTabSignUp = document.getElementById('btnTabSignUp');
-      const authForm = document.getElementById('authForm');
-      const authIdentifier = document.getElementById('authIdentifier');
-      const authPassword = document.getElementById('authPassword');
-      const authError = document.getElementById('authError');
-      const btnAuthSubmit = document.getElementById('btnAuthSubmit');
-      const importRecoveryInput = document.getElementById('importRecoveryInput');
-      const btnImportRecovery = document.getElementById('btnImportRecovery');
-      const importRecoveryMsg = document.getElementById('importRecoveryMsg');
       const accountUserLabel = document.getElementById('accountUserLabel');
-      const accountBackupStatus = document.getElementById('accountBackupStatus');
+      const accountSyncStatus = document.getElementById('accountSyncStatus');
       const accountActionMsg = document.getElementById('accountActionMsg');
-      const btnRecoverBackup = document.getElementById('btnRecoverBackup');
+      const btnSyncNow = document.getElementById('btnSyncNow');
       const btnCopyRecovery = document.getElementById('btnCopyRecovery');
       const btnSignOut = document.getElementById('btnSignOut');
+
       const deleteConfirmModal = document.getElementById('deleteConfirmModal');
       const deleteModalDesc = document.getElementById('deleteModalDesc');
       const btnCancelDelete = document.getElementById('btnCancelDelete');
@@ -684,7 +743,22 @@
         return { done, missed };
       }
 
-      // Render functions
+      // Render helpers
+      function renderAuthTabs() {
+        if (state.authMode === 'login') {
+          btnAuthTabLogin.className = 'py-2 text-xs font-semibold rounded-lg bg-white text-slate-900 shadow-sm transition-colors';
+          btnAuthTabSignUp.className = 'py-2 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition-colors';
+          btnAuthMainSubmit.textContent = 'Log in';
+        } else {
+          btnAuthTabSignUp.className = 'py-2 text-xs font-semibold rounded-lg bg-white text-slate-900 shadow-sm transition-colors';
+          btnAuthTabLogin.className = 'py-2 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition-colors';
+          btnAuthMainSubmit.textContent = 'Sign up & Continue';
+        }
+        firebaseModeText.textContent = isCloudActive()
+          ? 'Cloud Sync: Firebase Auth + Firestore active'
+          : 'Local storage active · Paste firebaseConfig in code for Cloud Sync';
+      }
+
       function renderModeButtons() {
         if (state.isCompact) {
           btnModeCompact.className = 'px-3 py-1 text-xs font-medium rounded-md transition-colors bg-white text-slate-900 shadow-sm';
@@ -722,6 +796,7 @@
           headerGoalCategory.classList.add('hidden');
         }
         headerGoalMeta.textContent = `${state.goal.days} days · ${formatDisplayDate(state.goal.startDate)} – ${formatDisplayDate(endDateStr)}`;
+        verticalRangeSubtitle.textContent = `${formatDisplayDate(state.goal.startDate)} to ${formatDisplayDate(endDateStr)}`;
 
         const { done, missed } = computeStats();
         statDone.textContent = String(done);
@@ -752,142 +827,143 @@
         }, { once: true });
       }
 
-      function renderCalendarGrid() {
-        const year = state.viewYear;
-        const month = state.viewMonth;
+      // Vertical Calendar: Renders ONLY dates from Start Date to Start Date + Days - 1
+      function renderVerticalCalendar() {
+        verticalCalendarContainer.innerHTML = '';
+        if (!state.goal) return;
+
+        const { goalStart, goalEnd } = getGoalBounds();
         const todayStr = getTodayStr();
-        const todayDate = parseDateStr(todayStr);
+        const showTodayBtn = todayStr >= goalStart && todayStr <= goalEnd;
+        btnScrollToday.classList.toggle('hidden', !showTodayBtn);
 
-        const monthDate = new Date(year, month, 1);
-        monthYearLabel.textContent = monthDate.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+        // Group goal days by YYYY-MM vertically
+        const monthBuckets = [];
+        let currentBucket = null;
 
-        if (year !== todayDate.getFullYear() || month !== todayDate.getMonth()) {
-          btnJumpToday.classList.remove('hidden');
-        } else {
-          btnJumpToday.classList.add('hidden');
-        }
-
-        const firstWeekday = monthDate.getDay();
-        const daysInMonth = new Date(year, month + 1, 0).getDate();
-        const goalStart = state.goal ? state.goal.startDate : null;
-        const goalEnd = state.goal ? addDays(state.goal.startDate, state.goal.days - 1) : null;
-
-        calendarGrid.innerHTML = '';
-
-        // Leading empty cells
-        for (let i = 0; i < firstWeekday; i++) {
-          const spacer = document.createElement('div');
-          spacer.setAttribute('aria-hidden', 'true');
-          calendarGrid.appendChild(spacer);
-        }
-
-        for (let day = 1; day <= daysInMonth; day++) {
-          const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-          const isFuture = dateStr > todayStr;
-          const isToday = dateStr === todayStr;
-          const mark = state.marks[dateStr] || null;
-          const inGoalRange = Boolean(goalStart && goalEnd && dateStr >= goalStart && dateStr <= goalEnd);
-          const isDisabled = isFuture || !inGoalRange;
-
-          const btn = document.createElement('button');
-          btn.type = 'button';
-          btn.dataset.date = dateStr;
-          btn.className = 'day-cell flex items-center justify-center rounded-xl text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/40';
-
-          if (isDisabled) {
-            btn.disabled = true;
-            btn.setAttribute('aria-disabled', 'true');
-            if (isToday) {
-              btn.classList.add('text-blue-400', 'bg-blue-50/50', 'ring-1', 'ring-blue-300', 'cursor-not-allowed');
-              btn.setAttribute('aria-label', `${formatDisplayDate(dateStr)}, today, outside goal period`);
-            } else {
-              btn.classList.add('text-slate-300', 'bg-slate-50/60', 'cursor-not-allowed');
-              btn.setAttribute('aria-label', `${formatDisplayDate(dateStr)}, ${isFuture ? 'future date' : 'outside goal period'}`);
-            }
-            btn.textContent = String(day);
-          } else if (mark === 'done') {
-            btn.classList.add('bg-blue-600', 'text-white', 'shadow-sm');
-            if (isToday) btn.classList.add('ring-2', 'ring-blue-300', 'ring-offset-1');
-            btn.setAttribute('aria-label', `${formatDisplayDate(dateStr)}, done`);
-
-            const iconWrap = document.createElement('span');
-            iconWrap.className = 'flex items-center justify-center';
-            if (state.lastAnimated && state.lastAnimated.dateStr === dateStr && state.lastAnimated.type === 'done' && !prefersReducedMotion()) {
-              iconWrap.classList.add('animate-mark-pop');
-            }
-            iconWrap.innerHTML = CHECK_SVG;
-            btn.appendChild(iconWrap);
-          } else if (mark === 'missed') {
-            btn.classList.add('bg-red-600', 'text-white', 'shadow-sm');
-            if (isToday) btn.classList.add('ring-2', 'ring-red-300', 'ring-offset-1');
-            btn.setAttribute('aria-label', `${formatDisplayDate(dateStr)}, missed`);
-
-            const iconWrap = document.createElement('span');
-            iconWrap.className = 'flex items-center justify-center';
-            if (state.lastAnimated && state.lastAnimated.dateStr === dateStr && state.lastAnimated.type === 'missed' && !prefersReducedMotion()) {
-              iconWrap.classList.add('animate-mark-pop');
-            }
-            iconWrap.innerHTML = CROSS_SVG;
-            btn.appendChild(iconWrap);
-          } else {
-            if (isToday) {
-              btn.classList.add('bg-blue-50', 'text-blue-700', 'ring-2', 'ring-blue-500');
-            } else if (inGoalRange) {
-              btn.classList.add('bg-slate-50', 'text-slate-800', 'hover:bg-slate-100', 'border', 'border-slate-200/80');
-            } else {
-              btn.classList.add('bg-white', 'text-slate-700', 'hover:bg-slate-100', 'border', 'border-slate-100');
-            }
-            btn.setAttribute('aria-label', `${formatDisplayDate(dateStr)}${isToday ? ', today' : ''}`);
-            btn.textContent = String(day);
+        for (let i = 0; i < state.goal.days; i++) {
+          const dateStr = addDays(goalStart, i);
+          const monthKey = dateStr.slice(0, 7);
+          if (!currentBucket || currentBucket.monthKey !== monthKey) {
+            const dt = parseDateStr(dateStr);
+            currentBucket = {
+              monthKey,
+              label: dt.toLocaleDateString(undefined, { month: 'long', year: 'numeric' }),
+              dates: []
+            };
+            monthBuckets.push(currentBucket);
           }
-
-          if (!isDisabled) {
-            btn.addEventListener('click', () => handleDayTap(dateStr));
-          }
-
-          calendarGrid.appendChild(btn);
+          currentBucket.dates.push({ dateStr, goalDayNum: i + 1 });
         }
+
+        monthBuckets.forEach((bucket) => {
+          const section = document.createElement('div');
+          section.className = 'space-y-2.5';
+
+          const heading = document.createElement('div');
+          heading.className = 'flex items-center justify-between sticky top-0 bg-white/95 backdrop-blur-sm py-1 z-10 border-b border-slate-100';
+          const h3 = document.createElement('h3');
+          h3.className = 'text-xs font-bold uppercase tracking-wider text-slate-500';
+          h3.textContent = bucket.label;
+          const countBadge = document.createElement('span');
+          countBadge.className = 'text-[11px] font-medium text-slate-400';
+          countBadge.textContent = `${bucket.dates.length} day${bucket.dates.length === 1 ? '' : 's'}`;
+          heading.appendChild(h3);
+          heading.appendChild(countBadge);
+          section.appendChild(heading);
+
+          const grid = document.createElement('div');
+          grid.className = 'grid grid-cols-7 gap-1.5 sm:gap-2';
+          grid.setAttribute('role', 'grid');
+          grid.setAttribute('aria-label', bucket.label);
+
+          bucket.dates.forEach(({ dateStr, goalDayNum }) => {
+            const dt = parseDateStr(dateStr);
+            const dayNum = dt.getDate();
+            const dayLabel = `Day ${goalDayNum}`;
+            const isFuture = dateStr > todayStr;
+            const isToday = dateStr === todayStr;
+            const mark = state.marks[dateStr] || null;
+
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.dataset.date = dateStr;
+            if (isToday) btn.id = 'todayCell';
+            btn.className = 'day-cell flex flex-col items-center justify-center rounded-xl text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/40';
+
+            if (isFuture) {
+              btn.disabled = true;
+              btn.setAttribute('aria-disabled', 'true');
+              btn.classList.add('text-slate-300', 'bg-slate-50/70', 'border', 'border-slate-100', 'cursor-not-allowed');
+              btn.setAttribute('aria-label', `${formatDisplayDate(dateStr)}, ${dayLabel}, future date`);
+              btn.innerHTML = `<span class="text-xs sm:text-sm leading-none">${dayNum}</span><span class="text-[8px] sm:text-[9px] font-medium mt-0.5 opacity-70 leading-none">${dayLabel}</span>`;
+            } else if (mark === 'done') {
+              btn.classList.add('bg-blue-600', 'text-white', 'shadow-sm');
+              if (isToday) btn.classList.add('ring-2', 'ring-blue-300', 'ring-offset-1');
+              btn.setAttribute('aria-label', `${formatDisplayDate(dateStr)}, done`);
+
+              const iconWrap = document.createElement('span');
+              iconWrap.className = 'flex items-center justify-center';
+              if (state.lastAnimated && state.lastAnimated.dateStr === dateStr && state.lastAnimated.type === 'done' && !prefersReducedMotion()) {
+                iconWrap.classList.add('animate-mark-pop');
+              }
+              iconWrap.innerHTML = CHECK_SVG;
+              btn.appendChild(iconWrap);
+            } else if (mark === 'missed') {
+              btn.classList.add('bg-red-600', 'text-white', 'shadow-sm');
+              if (isToday) btn.classList.add('ring-2', 'ring-red-300', 'ring-offset-1');
+              btn.setAttribute('aria-label', `${formatDisplayDate(dateStr)}, missed`);
+
+              const iconWrap = document.createElement('span');
+              iconWrap.className = 'flex items-center justify-center';
+              if (state.lastAnimated && state.lastAnimated.dateStr === dateStr && state.lastAnimated.type === 'missed' && !prefersReducedMotion()) {
+                iconWrap.classList.add('animate-mark-pop');
+              }
+              iconWrap.innerHTML = CROSS_SVG;
+              btn.appendChild(iconWrap);
+            } else {
+              if (isToday) {
+                btn.classList.add('bg-blue-50', 'text-blue-700', 'ring-2', 'ring-blue-500');
+              } else {
+                btn.classList.add('bg-slate-50', 'text-slate-800', 'hover:bg-slate-100', 'border', 'border-slate-200/80');
+              }
+              btn.setAttribute('aria-label', `${formatDisplayDate(dateStr)}, ${dayLabel}${isToday ? ', today' : ''}`);
+              btn.innerHTML = `<span class="text-xs sm:text-sm leading-none">${dayNum}</span><span class="text-[8px] sm:text-[9px] font-medium mt-0.5 text-slate-400 leading-none">${dayLabel}</span>`;
+            }
+
+            if (!isFuture) {
+              btn.addEventListener('click', () => handleDayTap(dateStr));
+            }
+
+            grid.appendChild(btn);
+          });
+
+          section.appendChild(grid);
+          verticalCalendarContainer.appendChild(section);
+        });
 
         state.lastAnimated = null;
       }
 
-      function renderAccountUI() {
-        if (state.currentUser) {
-          btnAccountLabel.textContent = state.currentUser.split('@')[0].slice(0, 14);
-          authSignedOutPanel.classList.add('hidden');
-          authSignedInPanel.classList.remove('hidden');
-          const accounts = loadAccounts();
-          const acct = accounts[state.currentUser];
-          accountUserLabel.textContent = state.currentUser;
-          if (acct && acct.backup && acct.backup.goal) {
-            const dt = new Date(acct.backup.savedAt);
-            accountBackupStatus.textContent = `Backup saved: ${acct.backup.goal.name} (${dt.toLocaleString()})`;
-            btnRecoverBackup.disabled = false;
-            btnRecoverBackup.classList.remove('opacity-50', 'cursor-not-allowed');
-          } else {
-            accountBackupStatus.textContent = 'No backup saved yet. Create or mark a goal to back up.';
-            btnRecoverBackup.disabled = true;
-            btnRecoverBackup.classList.add('opacity-50', 'cursor-not-allowed');
-          }
-        } else {
-          btnAccountLabel.textContent = 'Sign in';
-          authSignedInPanel.classList.add('hidden');
-          authSignedOutPanel.classList.remove('hidden');
-          if (state.authMode === 'signin') {
-            btnTabSignIn.className = 'py-1.5 text-xs font-semibold rounded-lg bg-white text-slate-900 shadow-sm';
-            btnTabSignUp.className = 'py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900';
-            btnAuthSubmit.textContent = 'Sign in';
-          } else {
-            btnTabSignUp.className = 'py-1.5 text-xs font-semibold rounded-lg bg-white text-slate-900 shadow-sm';
-            btnTabSignIn.className = 'py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900';
-            btnAuthSubmit.textContent = 'Create account';
-          }
-        }
-      }
-
       function render() {
-        renderAccountUI();
+        if (!state.user || state.screen === 'auth') {
+          topControls.classList.add('hidden');
+          authView.classList.remove('hidden');
+          setupView.classList.add('hidden');
+          calendarView.classList.add('hidden');
+          compactView.classList.add('hidden');
+          renderAuthTabs();
+          return;
+        }
+
+        topControls.classList.remove('hidden');
+        authView.classList.add('hidden');
+        btnAccountLabel.textContent = state.user.email.split('@')[0];
+        syncDot.className = isCloudActive()
+          ? 'inline-block w-2 h-2 rounded-full bg-emerald-500'
+          : 'inline-block w-2 h-2 rounded-full bg-amber-400';
         renderModeButtons();
+
         if (state.isCompact) {
           compactView.classList.remove('hidden');
           setupView.classList.add('hidden');
@@ -905,11 +981,11 @@
           setupView.classList.add('hidden');
           calendarView.classList.remove('hidden');
           renderHeaderAndStats();
-          renderCalendarGrid();
+          renderVerticalCalendar();
         }
       }
 
-      // Gesture handling: single tap = done (or clear if done), double tap = missed (or clear if missed)
+      // Gesture handling
       function applyMark(dateStr, gesture) {
         if (!isDateTappable(dateStr)) return;
         const current = state.marks[dateStr] || null;
@@ -933,13 +1009,13 @@
           }
         }
 
-        saveState();
+        persistAll();
         renderHeaderAndStats();
-        renderCalendarGrid();
+        renderVerticalCalendar();
         renderCompact();
 
         if (clearedPrevious) {
-          const cell = calendarGrid.querySelector(`[data-date="${dateStr}"]`);
+          const cell = verticalCalendarContainer.querySelector(`[data-date="${dateStr}"]`);
           if (cell) {
             spawnGhost(cell, clearedPrevious);
           }
@@ -972,6 +1048,119 @@
           if (targetDate) applyMark(targetDate, 'single');
         }, DOUBLE_TAP_DELAY_MS);
       }
+
+      // Complete Login / Sign Up transition
+      async function onUserAuthenticated(userObj, isNewSignUp) {
+        state.user = userObj;
+        const localData = loadUserLocalData(userObj.uid);
+        const cloudData = await loadFromCloud(userObj.uid);
+
+        // Prefer cloud data if newer or if local is empty
+        let chosen = localData;
+        if (cloudData && cloudData.goal) {
+          if (!localData || !localData.goal || (cloudData.updatedAt && (!localData.updatedAt || cloudData.updatedAt > localData.updatedAt))) {
+            chosen = cloudData;
+          }
+        }
+
+        if (chosen && chosen.goal) {
+          state.goal = chosen.goal;
+          state.marks = chosen.marks || {};
+          state.isCompact = Boolean(chosen.isCompact);
+          goalNameInput.value = state.goal.name;
+          goalCategoryInput.value = state.goal.category || '';
+          goalDaysInput.value = String(state.goal.days);
+          goalStartDateInput.value = state.goal.startDate;
+          renderCategoryChips();
+          saveUserLocalData();
+          state.screen = isNewSignUp ? 'setup' : 'calendar';
+        } else {
+          state.goal = null;
+          state.marks = {};
+          state.isCompact = false;
+          goalNameInput.value = '';
+          goalCategoryInput.value = '';
+          goalDaysInput.value = '21';
+          goalStartDateInput.value = getTodayStr();
+          renderCategoryChips();
+          state.screen = 'setup';
+        }
+
+        state.editing = false;
+        render();
+      }
+
+      // Auth events
+      btnAuthTabLogin.addEventListener('click', () => {
+        state.authMode = 'login';
+        authMainError.classList.add('hidden');
+        renderAuthTabs();
+      });
+
+      btnAuthTabSignUp.addEventListener('click', () => {
+        state.authMode = 'signup';
+        authMainError.classList.add('hidden');
+        renderAuthTabs();
+      });
+
+      authMainForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const email = authEmailInput.value.trim().toLowerCase();
+        const password = authPasswordInput.value;
+
+        if (!email || !email.includes('@') || password.length < 6) {
+          authMainError.textContent = 'Please enter a valid email and a password of at least 6 characters.';
+          authMainError.classList.remove('hidden');
+          return;
+        }
+
+        authMainError.classList.add('hidden');
+        btnAuthMainSubmit.disabled = true;
+        btnAuthMainSubmit.textContent = state.authMode === 'login' ? 'Logging in...' : 'Creating account...';
+
+        try {
+          if (isCloudActive()) {
+            if (state.authMode === 'signup') {
+              const cred = await fbAuth.createUserWithEmailAndPassword(email, password);
+              authPasswordInput.value = '';
+              await onUserAuthenticated({ uid: cred.user.uid, email: cred.user.email }, true);
+            } else {
+              const cred = await fbAuth.signInWithEmailAndPassword(email, password);
+              authPasswordInput.value = '';
+              await onUserAuthenticated({ uid: cred.user.uid, email: cred.user.email }, false);
+            }
+          } else {
+            // Local Auth Fallback
+            const accounts = loadLocalAccounts();
+            const pwdHash = hashPassword(password);
+            if (state.authMode === 'signup') {
+              if (accounts[email]) {
+                throw new Error('This email is already registered. Please log in instead.');
+              }
+              const uid = 'local_' + hashPassword(email);
+              accounts[email] = { uid, email, passwordHash: pwdHash };
+              saveLocalAccounts(accounts);
+              try { localStorage.setItem(LOCAL_SESSION_KEY, JSON.stringify({ uid, email })); } catch (_) {}
+              authPasswordInput.value = '';
+              await onUserAuthenticated({ uid, email }, true);
+            } else {
+              const acct = accounts[email];
+              if (!acct || acct.passwordHash !== pwdHash) {
+                throw new Error('Invalid email or password.');
+              }
+              try { localStorage.setItem(LOCAL_SESSION_KEY, JSON.stringify({ uid: acct.uid, email: acct.email })); } catch (_) {}
+              authPasswordInput.value = '';
+              await onUserAuthenticated({ uid: acct.uid, email: acct.email }, false);
+            }
+          }
+        } catch (err) {
+          authMainError.textContent = err && err.message ? err.message : 'Authentication failed.';
+          authMainError.classList.remove('hidden');
+        } finally {
+          btnAuthMainSubmit.disabled = false;
+          renderAuthTabs();
+        }
+      });
 
       // Setup form events
       document.querySelectorAll('.cat-chip').forEach((chip) => {
@@ -1015,13 +1204,10 @@
         if (!valid) return;
 
         state.goal = { name, category, days, startDate };
-        const startObj = parseDateStr(startDate);
-        state.viewYear = startObj.getFullYear();
-        state.viewMonth = startObj.getMonth();
         state.screen = 'calendar';
         state.editing = false;
         state.isCompact = false;
-        saveState();
+        persistAll();
         render();
       });
 
@@ -1043,58 +1229,41 @@
         render();
       });
 
-      // Month navigation
-      btnPrevMonth.addEventListener('click', () => {
-        if (state.viewMonth === 0) {
-          state.viewMonth = 11;
-          state.viewYear -= 1;
-        } else {
-          state.viewMonth -= 1;
+      btnScrollToday.addEventListener('click', () => {
+        const el = document.getElementById('todayCell');
+        if (el) {
+          el.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'center' });
         }
-        renderCalendarGrid();
-      });
-
-      btnNextMonth.addEventListener('click', () => {
-        if (state.viewMonth === 11) {
-          state.viewMonth = 0;
-          state.viewYear += 1;
-        } else {
-          state.viewMonth += 1;
-        }
-        renderCalendarGrid();
-      });
-
-      btnJumpToday.addEventListener('click', () => {
-        const now = new Date();
-        state.viewYear = now.getFullYear();
-        state.viewMonth = now.getMonth();
-        renderCalendarGrid();
       });
 
       // Compact mode toggles
       btnModeFull.addEventListener('click', () => {
         state.isCompact = false;
+        saveUserLocalData();
         render();
       });
 
       btnModeCompact.addEventListener('click', () => {
         state.isCompact = true;
+        saveUserLocalData();
         render();
       });
 
       btnCompactExpand.addEventListener('click', () => {
         state.isCompact = false;
         state.screen = state.goal ? 'calendar' : 'setup';
+        saveUserLocalData();
         render();
       });
 
       btnCompactSetup.addEventListener('click', () => {
         state.isCompact = false;
         state.screen = 'setup';
+        saveUserLocalData();
         render();
       });
 
-      // Account & recovery handlers
+      // Account modal & Cloud Sync handlers
       function showAccountMessage(msg, isError) {
         accountActionMsg.textContent = msg;
         accountActionMsg.className = isError
@@ -1103,31 +1272,13 @@
         accountActionMsg.classList.remove('hidden');
       }
 
-      function restoreBackupObject(backup) {
-        if (!backup || !backup.goal || !backup.goal.name || !backup.goal.startDate) return false;
-        state.goal = backup.goal;
-        state.marks = backup.marks && typeof backup.marks === 'object' ? backup.marks : {};
-        const startObj = parseDateStr(state.goal.startDate);
-        state.viewYear = startObj.getFullYear();
-        state.viewMonth = startObj.getMonth();
-        state.screen = 'calendar';
-        state.isCompact = false;
-        state.editing = false;
-        goalNameInput.value = state.goal.name;
-        goalCategoryInput.value = state.goal.category || '';
-        goalDaysInput.value = String(state.goal.days);
-        goalStartDateInput.value = state.goal.startDate;
-        renderCategoryChips();
-        saveState();
-        render();
-        return true;
-      }
-
       btnAccount.addEventListener('click', () => {
-        authError.classList.add('hidden');
+        if (!state.user) return;
         accountActionMsg.classList.add('hidden');
-        importRecoveryMsg.classList.add('hidden');
-        renderAccountUI();
+        accountUserLabel.textContent = state.user.email;
+        accountSyncStatus.textContent = isCloudActive()
+          ? (state.lastCloudSync ? `Cloud backup active · Last synced at ${state.lastCloudSync}` : 'Cloud backup active (Firebase Firestore)')
+          : 'Local storage active · Add your firebaseConfig to enable cloud restore across devices.';
         accountModal.classList.remove('hidden');
       });
 
@@ -1139,105 +1290,52 @@
         if (e.target === accountModal) accountModal.classList.add('hidden');
       });
 
-      btnTabSignIn.addEventListener('click', () => {
-        state.authMode = 'signin';
-        authError.classList.add('hidden');
-        renderAccountUI();
-      });
-
-      btnTabSignUp.addEventListener('click', () => {
-        state.authMode = 'signup';
-        authError.classList.add('hidden');
-        renderAccountUI();
-      });
-
-      authForm.addEventListener('submit', (e) => {
-        e.preventDefault();
-        const identifier = authIdentifier.value.trim().toLowerCase();
-        const password = authPassword.value;
-        if (!identifier || password.length < 4) {
-          authError.textContent = 'Enter an email/username and a password (min 4 characters).';
-          authError.classList.remove('hidden');
+      btnSyncNow.addEventListener('click', async () => {
+        if (!state.user) return;
+        if (!isCloudActive()) {
+          showAccountMessage('Paste your Firebase config in index.html to enable Cloud Sync.', true);
           return;
         }
-
-        const accounts = loadAccounts();
-        const pwdHash = hashPassword(password);
-
-        if (state.authMode === 'signup') {
-          if (accounts[identifier]) {
-            authError.textContent = 'An account with this email/username already exists. Try signing in.';
-            authError.classList.remove('hidden');
-            return;
+        btnSyncNow.disabled = true;
+        btnSyncNow.textContent = 'Syncing...';
+        try {
+          const cloudData = await loadFromCloud(state.user.uid);
+          if (cloudData && cloudData.goal && !state.goal) {
+            state.goal = cloudData.goal;
+            state.marks = cloudData.marks || {};
+            saveUserLocalData();
+            state.screen = 'calendar';
+            render();
+            showAccountMessage('Goal and progress restored from Cloud!', false);
+          } else {
+            await saveToCloud();
+            showAccountMessage('Data synced to Firebase Cloud!', false);
           }
-          accounts[identifier] = {
-            passwordHash: pwdHash,
-            backup: state.goal ? { goal: state.goal, marks: state.marks, savedAt: new Date().toISOString() } : null
-          };
-          saveAccounts(accounts);
-          state.currentUser = identifier;
-          try { localStorage.setItem(SESSION_KEY, identifier); } catch (_) {}
-          authPassword.value = '';
-          authError.classList.add('hidden');
-          renderAccountUI();
-          showAccountMessage('Account created and current data backed up.', false);
-          return;
-        }
-
-        // Sign in
-        const acct = accounts[identifier];
-        if (!acct || acct.passwordHash !== pwdHash) {
-          authError.textContent = 'Invalid email/username or password.';
-          authError.classList.remove('hidden');
-          return;
-        }
-
-        state.currentUser = identifier;
-        try { localStorage.setItem(SESSION_KEY, identifier); } catch (_) {}
-        authPassword.value = '';
-        authError.classList.add('hidden');
-
-        if (!state.goal && acct.backup && acct.backup.goal) {
-          restoreBackupObject(acct.backup);
-          accountModal.classList.add('hidden');
-        } else {
-          if (state.goal) syncBackupToAccount();
-          renderAccountUI();
-          showAccountMessage('Signed in successfully.', false);
-        }
-      });
-
-      btnRecoverBackup.addEventListener('click', () => {
-        if (!state.currentUser) return;
-        const accounts = loadAccounts();
-        const acct = accounts[state.currentUser];
-        if (acct && acct.backup && restoreBackupObject(acct.backup)) {
-          showAccountMessage('Saved goal data recovered.', false);
-          setTimeout(() => accountModal.classList.add('hidden'), 600);
-        } else {
-          showAccountMessage('No saved backup found for this account.', true);
+          accountSyncStatus.textContent = `Cloud backup active · Last synced at ${state.lastCloudSync}`;
+        } catch (_) {
+          showAccountMessage('Cloud sync failed. Check your Firebase rules and connection.', true);
+        } finally {
+          btnSyncNow.disabled = false;
+          btnSyncNow.textContent = 'Sync & Restore from Cloud';
         }
       });
 
       btnCopyRecovery.addEventListener('click', () => {
-        const payload = state.goal
-          ? { goal: state.goal, marks: state.marks }
-          : (state.currentUser && loadAccounts()[state.currentUser]?.backup);
-        if (!payload || !payload.goal) {
+        if (!state.goal) {
           showAccountMessage('No goal data available to export.', true);
           return;
         }
-        const code = btoa(unescape(encodeURIComponent(JSON.stringify(payload))));
-        const finishCopy = () => showAccountMessage('Recovery code copied to clipboard.', false);
+        const code = btoa(unescape(encodeURIComponent(JSON.stringify({ goal: state.goal, marks: state.marks }))));
+        const done = () => showAccountMessage('Backup code copied to clipboard.', false);
         if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(code).then(finishCopy).catch(() => {
+          navigator.clipboard.writeText(code).then(done).catch(() => {
             const ta = document.createElement('textarea');
             ta.value = code;
             document.body.appendChild(ta);
             ta.select();
             document.execCommand('copy');
             ta.remove();
-            finishCopy();
+            done();
           });
         } else {
           const ta = document.createElement('textarea');
@@ -1246,43 +1344,29 @@
           ta.select();
           document.execCommand('copy');
           ta.remove();
-          finishCopy();
+          done();
         }
       });
 
-      btnImportRecovery.addEventListener('click', () => {
-        const code = importRecoveryInput.value.trim();
-        if (!code) return;
-        try {
-          const decoded = JSON.parse(decodeURIComponent(escape(atob(code))));
-          if (restoreBackupObject(decoded)) {
-            importRecoveryInput.value = '';
-            importRecoveryMsg.textContent = 'Data restored!';
-            importRecoveryMsg.className = 'text-xs mt-1.5 text-emerald-600';
-            importRecoveryMsg.classList.remove('hidden');
-            setTimeout(() => accountModal.classList.add('hidden'), 600);
-          } else {
-            throw new Error('Invalid');
-          }
-        } catch (_) {
-          importRecoveryMsg.textContent = 'Invalid recovery code.';
-          importRecoveryMsg.className = 'text-xs mt-1.5 text-red-600';
-          importRecoveryMsg.classList.remove('hidden');
+      btnSignOut.addEventListener('click', async () => {
+        if (isCloudActive() && fbAuth) {
+          try { await fbAuth.signOut(); } catch (_) {}
         }
+        try { localStorage.removeItem(LOCAL_SESSION_KEY); } catch (_) {}
+        state.user = null;
+        state.goal = null;
+        state.marks = {};
+        state.screen = 'auth';
+        state.isCompact = false;
+        accountModal.classList.add('hidden');
+        render();
       });
 
-      btnSignOut.addEventListener('click', () => {
-        state.currentUser = null;
-        try { localStorage.removeItem(SESSION_KEY); } catch (_) {}
-        accountActionMsg.classList.add('hidden');
-        renderAccountUI();
-      });
-
-      // Delete active goal flow (with in-page modal)
+      // Delete goal modal
       btnDeleteGoal.addEventListener('click', () => {
-        deleteModalDesc.textContent = state.currentUser
-          ? 'This will clear your active goal and calendar from the screen. Your account backup stays saved so you can recover it anytime from Sign in / Account.'
-          : 'This will clear your active goal and calendar. Sign in first if you want to back it up for recovery.';
+        deleteModalDesc.textContent = isCloudActive()
+          ? 'This will remove the active goal from this screen and cloud.'
+          : 'This will clear your active goal and calendar from local storage.';
         deleteConfirmModal.classList.remove('hidden');
       });
 
@@ -1304,21 +1388,40 @@
         goalDaysInput.value = '21';
         goalStartDateInput.value = getTodayStr();
         renderCategoryChips();
-        try { localStorage.removeItem(STORAGE_KEY); } catch (_) {}
+        persistAll();
         deleteConfirmModal.classList.add('hidden');
         render();
       });
 
-      // Initialize: always open Setup page first per spec
-      loadState();
-      goalStartDateInput.value = state.goal ? state.goal.startDate : getTodayStr();
-      if (state.goal) {
-        goalNameInput.value = state.goal.name;
-        goalCategoryInput.value = state.goal.category || '';
-        goalDaysInput.value = String(state.goal.days);
+      // App startup: check existing session (Firebase or Local)
+      function initApp() {
+        if (isCloudActive()) {
+          fbAuth.onAuthStateChanged(async (fbUser) => {
+            if (fbUser) {
+              await onUserAuthenticated({ uid: fbUser.uid, email: fbUser.email || 'user' }, false);
+            } else {
+              state.user = null;
+              state.screen = 'auth';
+              render();
+            }
+          });
+        } else {
+          try {
+            const rawSession = localStorage.getItem(LOCAL_SESSION_KEY);
+            if (rawSession) {
+              const sess = JSON.parse(rawSession);
+              if (sess && sess.uid && sess.email) {
+                onUserAuthenticated(sess, false);
+                return;
+              }
+            }
+          } catch (_) {}
+          state.screen = 'auth';
+          render();
+        }
       }
-      renderCategoryChips();
-      render();
+
+      initApp();
     })();
   </script>
 </body>
